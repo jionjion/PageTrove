@@ -3,12 +3,14 @@ import type { ToolExecutionRecordResult } from '@/services/ai/provider';
 import { mapDatabaseError, openPageTroveDatabase } from '@/services/database';
 import { emitDataChanged } from '@/services/data-events';
 import { toLocalDayKey } from '@/utils/date';
+import { chatDisplayTitle, normalizeChatCustomTitle } from '@/utils/chat-title';
 import { AppError } from '@/utils/errors';
 
-function toIndexEntry(session: ChatSession): ChatIndexEntry {
+/** 会话的轻量索引；标题使用展示标题（自定义标题优先）。 */
+export function buildChatIndexEntry(session: ChatSession): ChatIndexEntry {
   return {
     id: session.id,
-    title: session.title,
+    title: chatDisplayTitle(session),
     clipId: session.clipId,
     url: session.page?.url,
     messageCount: session.messages.length,
@@ -119,22 +121,26 @@ export async function saveChat(
   };
   signal?.addEventListener('abort', onAbort, { once: true });
   try {
+    const existing = await tx.objectStore('chats').get(session.id);
+    if (expected !== undefined && !matchesExpected(existing, expected)) {
+      tx.abort();
+      await tx.done.catch(() => undefined);
+      throw new AppError('WRITE_CONFLICT');
+    }
     let sessionToStore = session;
-    if (expected !== undefined) {
-      const existing = await tx.objectStore('chats').get(session.id);
-      if (!matchesExpected(existing, expected)) {
-        tx.abort();
-        await tx.done.catch(() => undefined);
-        throw new AppError('WRITE_CONFLICT');
-      }
+    if (existing) {
+      // 更新路径始终以库内标题字段为准：既不能让迟到的旧快照冲掉刚设置的自定义标题，
+      // 也不能让旧快照把已清除的自定义标题复活。
+      const next: ChatSession = { ...session };
+      delete next.customTitle;
+      if (existing.customTitle) next.customTitle = existing.customTitle;
       // 消息写入不得用读取时的 in-doubt journal 覆盖已收敛的 entry-CAS 终态。
-      if (existing?.toolExecutions) {
-        sessionToStore = { ...session, toolExecutions: existing.toolExecutions };
-      }
+      if (existing.toolExecutions) next.toolExecutions = existing.toolExecutions;
+      sessionToStore = next;
     }
     signal?.throwIfAborted();
     await tx.objectStore('chats').put(sessionToStore);
-    await tx.objectStore('chatEntries').put(toIndexEntry(sessionToStore));
+    await tx.objectStore('chatEntries').put(buildChatIndexEntry(sessionToStore));
     await tx.done;
   } catch (error) {
     if (signal?.aborted) {
@@ -239,7 +245,7 @@ export async function recordChatToolExecution(
       updatedAt: isClaim ? new Date().toISOString() : existing.updatedAt,
     };
     await store.put(updated);
-    await tx.objectStore('chatEntries').put(toIndexEntry(updated));
+    await tx.objectStore('chatEntries').put(buildChatIndexEntry(updated));
     await tx.done;
     emitDataChanged('chats');
     return { kind: 'recorded', execution, session: updated };
@@ -247,6 +253,36 @@ export async function recordChatToolExecution(
     if (error instanceof AppError) throw error;
     throw mapDatabaseError(error);
   }
+}
+
+/**
+ * 设置或清除自定义标题。空标题表示恢复自动标题。
+ * 不修改 updatedAt / revision：重命名不应把旧对话顶到列表最前，
+ * 也不应让正在流式生成的消息保存误判为并发冲突。
+ */
+export async function renameChat(id: string, rawTitle: string): Promise<void> {
+  const customTitle = normalizeChatCustomTitle(rawTitle);
+  const db = await openPageTroveDatabase();
+  try {
+    const tx = db.transaction(['chats', 'chatEntries'], 'readwrite');
+    const store = tx.objectStore('chats');
+    const existing = await store.get(id);
+    if (!existing) {
+      tx.abort();
+      await tx.done.catch(() => undefined);
+      throw new AppError('SAVE_FAILED', '对话不存在或已删除');
+    }
+    const updated: ChatSession = { ...existing };
+    if (customTitle) updated.customTitle = customTitle;
+    else delete updated.customTitle;
+    await store.put(updated);
+    await tx.objectStore('chatEntries').put(buildChatIndexEntry(updated));
+    await tx.done;
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw mapDatabaseError(error);
+  }
+  emitDataChanged('chats');
 }
 
 export async function removeChat(id: string): Promise<void> {

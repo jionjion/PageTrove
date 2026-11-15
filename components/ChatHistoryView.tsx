@@ -1,16 +1,21 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Card, Input, Popconfirm, Space, Tooltip, Typography } from 'antd';
 import {
   ClearOutlined,
   DeleteOutlined,
+  DownloadOutlined,
+  EditOutlined,
   LinkOutlined,
   PlusOutlined,
 } from '@ant-design/icons';
 import { browser } from 'wxt/browser';
 import type { ChatIndexEntry } from '@/types/chat';
-import { getChatIndex, removeChat } from '@/services/chat-store';
+import { getChat, getChatIndex, removeChat, renameChat } from '@/services/chat-store';
+import { getClip } from '@/services/clip-store';
+import { downloadChatMarkdown } from '@/services/chat-export';
 import { onDataChanged } from '@/services/data-events';
 import { EmptyState } from '@/components/EmptyState';
+import { CHAT_CUSTOM_TITLE_MAX_LENGTH } from '@/utils/chat-title';
 import { toErrorMessage } from '@/utils/errors';
 
 interface Props {
@@ -26,6 +31,13 @@ export function ChatHistoryView({ active, onOpen, onNew }: Props) {
   const [sessions, setSessions] = useState<ChatIndexEntry[]>([]);
   const [keyword, setKeyword] = useState('');
   const [error, setError] = useState<string>();
+  const [editingId, setEditingId] = useState<string>();
+  const [editTitle, setEditTitle] = useState('');
+  const [exportingId, setExportingId] = useState<string>();
+  /** 防止 Enter 提交后输入框卸载触发的 blur 再次提交。 */
+  const committingRef = useRef(false);
+  /** Esc 取消后输入框卸载可能触发 blur，用该标记跳过提交。 */
+  const cancelledRef = useRef(false);
 
   const refresh = useCallback(() => getChatIndex().then(setSessions), []);
 
@@ -47,6 +59,66 @@ export function ChatHistoryView({ active, onOpen, onNew }: Props) {
       await refresh();
     } catch (caught) {
       setError(toErrorMessage(caught));
+    }
+  };
+
+  const startEdit = (session: ChatIndexEntry) => {
+    cancelledRef.current = false;
+    setEditingId(session.id);
+    setEditTitle(session.title);
+  };
+
+  const commitEdit = async (id: string) => {
+    if (cancelledRef.current) {
+      cancelledRef.current = false;
+      return;
+    }
+    if (committingRef.current) return;
+    committingRef.current = true;
+    setError(undefined);
+    setEditingId(undefined);
+    try {
+      await renameChat(id, editTitle);
+      await refresh();
+    } catch (caught) {
+      setError(toErrorMessage(caught));
+    } finally {
+      committingRef.current = false;
+    }
+  };
+
+  const cancelEdit = () => {
+    cancelledRef.current = true;
+    setEditingId(undefined);
+  };
+
+  const handleExport = async (id: string) => {
+    setError(undefined);
+    setExportingId(id);
+    try {
+      const session = await getChat(id);
+      if (!session) {
+        setError('对话不存在或已删除');
+        await refresh();
+        return;
+      }
+      // 来源优先级：网页对话 → 关联收藏 → 唯一探究来源；读取失败不影响导出正文。
+      let sourceUrl = session.page?.url;
+      if (!sourceUrl && session.clipId) {
+        try {
+          sourceUrl = (await getClip(session.clipId))?.url;
+        } catch {
+          // 收藏已删除或读取失败时，仍导出对话本身。
+        }
+      }
+      if (!sourceUrl && session.scope?.sources.length === 1) {
+        sourceUrl = session.scope.sources[0].url;
+      }
+      downloadChatMarkdown(session, { sourceUrl });
+    } catch (caught) {
+      setError(toErrorMessage(caught));
+    } finally {
+      setExportingId(undefined);
     }
   };
 
@@ -95,13 +167,41 @@ export function ChatHistoryView({ active, onOpen, onNew }: Props) {
             size="small"
             hoverable
             styles={{ body: { padding: '8px 12px' } }}
-            onClick={() => onOpen(s.id)}
+            onClick={() => {
+              if (editingId !== s.id) onOpen(s.id);
+            }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <Typography.Text strong title={s.title} ellipsis={{ tooltip: s.title }}>
-                  {s.title}
-                </Typography.Text>
+                {editingId === s.id ? (
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <Input
+                      size="small"
+                      autoFocus
+                      maxLength={CHAT_CUSTOM_TITLE_MAX_LENGTH}
+                      value={editTitle}
+                      placeholder="留空恢复自动标题"
+                      onChange={(e) => setEditTitle(e.target.value)}
+                      onPressEnter={() => void commitEdit(s.id)}
+                      onBlur={() => void commitEdit(s.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          e.preventDefault();
+                          cancelEdit();
+                        }
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <Typography.Text
+                    strong
+                    title={s.title}
+                    ellipsis={{ tooltip: s.title }}
+                    style={{ display: 'block' }}
+                  >
+                    {s.title}
+                  </Typography.Text>
+                )}
                 <div>
                   <Typography.Text type="secondary" style={{ fontSize: 11 }}>
                     {s.clipId ? '收藏对话' : '网页对话'} · {s.messageCount} 条 ·{' '}
@@ -109,6 +209,20 @@ export function ChatHistoryView({ active, onOpen, onNew }: Props) {
                   </Typography.Text>
                 </div>
               </div>
+              {editingId !== s.id && (
+                <Tooltip title="重命名">
+                  <Button
+                    size="small"
+                    type="text"
+                    aria-label="重命名对话"
+                    icon={<EditOutlined />}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      startEdit(s);
+                    }}
+                  />
+                </Tooltip>
+              )}
               {s.url && (
                 <Tooltip title="打开原网页">
                   <Button
@@ -122,6 +236,19 @@ export function ChatHistoryView({ active, onOpen, onNew }: Props) {
                   />
                 </Tooltip>
               )}
+              <Tooltip title="导出已保存的对话为 Markdown">
+                <Button
+                  size="small"
+                  type="text"
+                  aria-label="导出对话"
+                  icon={<DownloadOutlined />}
+                  loading={exportingId === s.id}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleExport(s.id);
+                  }}
+                />
+              </Tooltip>
               <Popconfirm
                 title="删除这个对话？"
                 okText="删除"

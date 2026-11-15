@@ -6,12 +6,15 @@ import { closePageTroveDatabase, openPageTroveDatabase } from '@/services/databa
 import {
   countChatMessagesByLocalDay,
   getChat,
+  getChatIndex,
   recordChatToolExecution,
   removeChat,
+  renameChat,
   saveChat,
   TOOL_EXECUTION_CLAIM_LEASE_MS,
 } from '@/services/chat-store';
 import type { ChatSession } from '@/types/chat';
+import { CHAT_CUSTOM_TITLE_MAX_LENGTH } from '@/utils/chat-title';
 import { AppError } from '@/utils/errors';
 
 function makeChat(overrides: Partial<ChatSession> = {}): ChatSession {
@@ -404,6 +407,151 @@ describe('saveChat 乐观并发', () => {
       status: 'success',
       phase: undefined,
     });
+  });
+});
+
+describe('renameChat', () => {
+  it('设置自定义标题并同步索引，不改变自动标题 / updatedAt / revision', async () => {
+    const original = makeChat();
+    await saveChat(original, null);
+
+    await renameChat(original.id, '  自定义   标题  ');
+
+    expect(await getChat(original.id)).toMatchObject({
+      title: original.title,
+      customTitle: '自定义 标题',
+      updatedAt: original.updatedAt,
+      revision: original.revision,
+    });
+    const index = await getChatIndex();
+    expect(index.find((entry) => entry.id === original.id)?.title).toBe('自定义 标题');
+  });
+
+  it('归一化控制字符并按码点截断', async () => {
+    const original = makeChat();
+    await saveChat(original, null);
+
+    const raw = [
+      '  标题',
+      String.fromCharCode(0),
+      String.fromCharCode(10) + '第二行 ',
+      '字'.repeat(120),
+    ].join('');
+    await renameChat(original.id, raw);
+
+    const customTitle = (await getChat(original.id))?.customTitle ?? '';
+    expect(customTitle.startsWith('标题 第二行 ')).toBe(true);
+    expect(customTitle).not.toContain(String.fromCharCode(0));
+    expect(customTitle).not.toContain(String.fromCharCode(10));
+    expect(Array.from(customTitle)).toHaveLength(CHAT_CUSTOM_TITLE_MAX_LENGTH);
+  });
+
+  it('空标题清除自定义标题并回退自动标题', async () => {
+    const original = makeChat();
+    await saveChat(original, null);
+    await renameChat(original.id, '自定义标题');
+
+    await renameChat(original.id, '   ');
+
+    expect((await getChat(original.id))?.customTitle).toBeUndefined();
+    const index = await getChatIndex();
+    expect(index.find((entry) => entry.id === original.id)?.title).toBe(original.title);
+  });
+
+  it('会话不存在时失败且不产生索引', async () => {
+    await expect(renameChat('missing-chat', '标题')).rejects.toMatchObject({
+      code: 'SAVE_FAILED',
+      message: '对话不存在或已删除',
+    } satisfies Partial<AppError>);
+    const db = await openPageTroveDatabase();
+    expect(await db.count('chatEntries')).toBe(0);
+  });
+
+  it('流式保存的旧快照不会覆盖已设置的自定义标题', async () => {
+    const original = makeChat();
+    await saveChat(original, null);
+    await renameChat(original.id, '自定义标题');
+
+    const stale = makeChat({
+      id: original.id,
+      revision: 'revision-stale',
+      updatedAt: new Date(Date.now() + 1_000).toISOString(),
+      messages: [
+        ...original.messages,
+        {
+          id: 'assistant-1',
+          role: 'assistant',
+          content: '回答',
+          createdAt: new Date().toISOString(),
+        },
+      ],
+    });
+    await saveChat(stale, {
+      updatedAt: original.updatedAt,
+      revision: original.revision,
+    });
+
+    const stored = await getChat(original.id);
+    expect(stored?.customTitle).toBe('自定义标题');
+    expect(stored?.messages).toHaveLength(2);
+  });
+
+  it('清除自定义标题后，迟到的旧快照不会把它复活', async () => {
+    const original = makeChat();
+    await saveChat(original, null);
+    await renameChat(original.id, '旧自定义标题');
+    await renameChat(original.id, '');
+
+    const stale = makeChat({
+      id: original.id,
+      revision: 'revision-stale',
+      customTitle: '旧自定义标题',
+      updatedAt: new Date(Date.now() + 1_000).toISOString(),
+      messages: [
+        ...original.messages,
+        {
+          id: 'assistant-1',
+          role: 'assistant',
+          content: '回答',
+          createdAt: new Date().toISOString(),
+        },
+      ],
+    });
+    await saveChat(stale, {
+      updatedAt: original.updatedAt,
+      revision: original.revision,
+    });
+
+    expect((await getChat(original.id))?.customTitle).toBeUndefined();
+  });
+
+  it('工具执行审计写入保留自定义标题', async () => {
+    const original = makeChat();
+    await saveChat(original, null);
+    await renameChat(original.id, '自定义标题');
+
+    const claim = await recordChatToolExecution(
+      original.id,
+      {
+        id: 'execution-1',
+        serverName: '测试 MCP',
+        toolName: 'create_item',
+        status: 'unknown',
+        phase: 'claimed',
+        claimedAt: new Date().toISOString(),
+        operationKey: `sha256-v1:${'d'.repeat(64)}`,
+        turnId: 'turn-1',
+      },
+      { updatedAt: original.updatedAt, revision: original.revision },
+    );
+    expect(claim.session.customTitle).toBe('自定义标题');
+
+    const completed = await recordChatToolExecution(original.id, {
+      ...claim.execution,
+      status: 'success',
+      phase: undefined,
+    });
+    expect(completed.session.customTitle).toBe('自定义标题');
   });
 });
 

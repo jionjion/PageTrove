@@ -7,7 +7,7 @@ export interface ObsidianExportOptions {
 }
 
 /** 转义为 YAML 双引号字符串。 */
-function yamlString(value: string): string {
+export function yamlString(value: string): string {
   return `"${value
     .replace(/\\/g, '\\\\')
     .replace(/"/g, '\\"')
@@ -18,13 +18,32 @@ function yamlString(value: string): string {
 }
 
 const WINDOWS_RESERVED = new Set([
-  'CON', 'PRN', 'AUX', 'NUL',
-  'COM1', 'COM2', 'COM3', 'COM4', 'COM5', 'COM6', 'COM7', 'COM8', 'COM9',
-  'LPT1', 'LPT2', 'LPT3', 'LPT4', 'LPT5', 'LPT6', 'LPT7', 'LPT8', 'LPT9',
+  'CON',
+  'PRN',
+  'AUX',
+  'NUL',
+  'COM1',
+  'COM2',
+  'COM3',
+  'COM4',
+  'COM5',
+  'COM6',
+  'COM7',
+  'COM8',
+  'COM9',
+  'LPT1',
+  'LPT2',
+  'LPT3',
+  'LPT4',
+  'LPT5',
+  'LPT6',
+  'LPT7',
+  'LPT8',
+  'LPT9',
 ]);
 
-/** 将收藏标题清洗为安全的文件名（不含扩展名）。 */
-export function sanitizeObsidianFilename(title: string): string {
+/** 将标题清洗为安全的文件名（不含扩展名）。 */
+export function sanitizeObsidianFilename(title: string, fallback = '未命名收藏'): string {
   let name = title
     .replace(/[<>:"/\\|?*]/g, ' ')
     // eslint-disable-next-line no-control-regex
@@ -35,7 +54,7 @@ export function sanitizeObsidianFilename(title: string): string {
     .slice(0, 100)
     .trim();
 
-  if (!name) name = '未命名收藏';
+  if (!name) name = fallback;
   if (WINDOWS_RESERVED.has(name.toUpperCase())) name = `${name}-拾页`;
   return name;
 }
@@ -97,9 +116,7 @@ export function buildObsidianArchive(
   const indexLines = ['# 拾页收藏', ''];
   for (const clip of clips) {
     const name = names.get(clip.id)!;
-    files[`PageTrove/${name}.md`] = strToU8(
-      clipToObsidianMarkdown(clip, options),
-    );
+    files[`PageTrove/${name}.md`] = strToU8(clipToObsidianMarkdown(clip, options));
     indexLines.push(`- [[${name}]]`);
   }
   files['PageTrove/_拾页索引.md'] = strToU8(`${indexLines.join('\n')}\n`);

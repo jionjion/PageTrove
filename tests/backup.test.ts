@@ -358,6 +358,37 @@ describe('previewBackup 正常路径', () => {
 });
 
 describe('importBackup merge 策略', () => {
+  it('导入时保留自定义标题并写入展示标题索引', async () => {
+    const zip = makeBackupZip({
+      chats: [
+        makeChat({
+          id: 'chat-custom-title',
+          title: '自动标题',
+          customTitle: '  自定义   标题  ',
+        }),
+      ],
+    });
+
+    await importBackup(zip, 'merge');
+
+    const db = await openPageTroveDatabase();
+    expect((await db.get('chats', 'chat-custom-title'))?.customTitle).toBe('自定义 标题');
+    expect((await db.get('chatEntries', 'chat-custom-title'))?.title).toBe('自定义 标题');
+  });
+
+  it('无效自定义标题被忽略，不影响会话导入', async () => {
+    const zip = makeBackupZip({
+      chats: [makeChat({ id: 'chat-blank-title', customTitle: '   ' })],
+    });
+
+    const result = await importBackup(zip, 'merge');
+    expect(result.chats.imported).toBe(1);
+
+    const db = await openPageTroveDatabase();
+    expect((await db.get('chats', 'chat-blank-title'))?.customTitle).toBeUndefined();
+    expect((await db.get('chatEntries', 'chat-blank-title'))?.title).toBe('测试会话');
+  });
+
   it('clips 按 normalizedUrl 去重，chats 按 id 去重', async () => {
     const existingClip = makeClip({ normalizedUrl: 'https://example.com/dup' });
     await createClip(existingClip);

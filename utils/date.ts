@@ -26,6 +26,16 @@ export function toLocalDayKey(value: Date | string): string | undefined {
   )}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
+/** 本地日期时间：YYYY-MM-DD HH:mm；无效时间返回空串。 */
+export function formatLocalDateTime(value: Date | string): string {
+  const date = toDate(value);
+  if (!date) return '';
+  return `${toLocalDayKey(date)} ${String(date.getHours()).padStart(
+    2,
+    '0',
+  )}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
 /** 本地自然月键：YYYY-MM；无效时间返回 undefined。 */
 export function toLocalMonthKey(value: Date | string): string | undefined {
   const date = toDate(value);

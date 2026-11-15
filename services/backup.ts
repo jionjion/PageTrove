@@ -1,7 +1,6 @@
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import type { ClipIndexEntry, WebClip } from '@/types/clip';
 import type {
-  ChatIndexEntry,
   ChatMessage,
   ChatScope,
   ChatSession,
@@ -19,7 +18,8 @@ import { mapDatabaseError, openPageTroveDatabase } from '@/services/database';
 import { getSettings, saveSettings } from '@/services/settings-store';
 import { downloadBlob } from '@/services/obsidian-export';
 import { emitDataChanged } from '@/services/data-events';
-import { isActiveToolExecutionClaim } from '@/services/chat-store';
+import { isActiveToolExecutionClaim, buildChatIndexEntry } from '@/services/chat-store';
+import { normalizeChatCustomTitle } from '@/utils/chat-title';
 import {
   isRecord,
   normalizeImportedClip,
@@ -164,17 +164,6 @@ function toClipIndexEntry(clip: WebClip): ClipIndexEntry {
     summary: clip.summary,
     tags: clip.tags,
     createdAt: clip.createdAt,
-  };
-}
-
-function toChatIndexEntry(chat: ChatSession): ChatIndexEntry {
-  return {
-    id: chat.id,
-    title: chat.title,
-    clipId: chat.clipId,
-    url: chat.page?.url,
-    messageCount: chat.messages.length,
-    updatedAt: chat.updatedAt,
   };
 }
 
@@ -559,6 +548,8 @@ function normalizeImportedChat(
   const title = readOptionalString(raw.title, CHAT_LIMITS.title);
   if (!title || !Array.isArray(raw.messages)) return undefined;
   if (raw.messages.length > CHAT_LIMITS.maxMessages) return undefined;
+  // 自定义标题是可选增强字段：无效时忽略，不让整条会话导入失败。
+  const customTitle = normalizeChatCustomTitle(raw.customTitle);
 
   const messages: ChatMessage[] = [];
   for (const rawMessage of raw.messages) {
@@ -659,6 +650,7 @@ function normalizeImportedChat(
     updatedAt: readIsoDate(raw.updatedAt, createdAt),
   };
   if (toolExecutions.length > 0) session.toolExecutions = toolExecutions;
+  if (customTitle) session.customTitle = customTitle;
   if (clipId) session.clipId = clipId;
   if (page) session.page = page;
   if (scope) session.scope = scope;
@@ -892,7 +884,7 @@ export async function importBackup(
       }
       for (const chat of plan.chats) {
         await chatsStore.add(chat);
-        await chatEntriesStore.add(toChatIndexEntry(chat));
+        await chatEntriesStore.add(buildChatIndexEntry(chat));
       }
       await done;
     } catch (error) {

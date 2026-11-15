@@ -98,6 +98,11 @@ export interface ChatSession {
   page?: ChatPageContext;
   /** 多来源探究会话；与 page、clipId 三选一 */
   scope?: ChatScope;
+  /**
+   * 用户手动设置的标题；存在时优先于自动生成的 title。
+   * 重命名只写该字段，清空即回退自动标题。
+   */
+  customTitle?: string;
   title: string;
   messages: ChatMessage[];
   /**
