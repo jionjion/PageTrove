@@ -5,7 +5,7 @@
 ## 1. 项目目标与当前基线
 
 - PageTrove（拾页）是 WXT + React + TypeScript 浏览器扩展，核心链路是“采集网页 → 整理/收藏 → 问答/探究 → 本地保存/导出”。
-- 当前发布基线为 `v1.3`。默认以兼容现有数据和交互为第一优先级，不为未来功能提前改写稳定代码。
+- 当前发布基线为 `v1.4`。默认以兼容现有数据和交互为第一优先级，不为未来功能提前改写稳定代码。
 - 浏览器数据默认保存在本地。不要静默上传收藏、聊天、选中文字、截图、API Key 或 MCP 凭据。
 - 不把项目扩展成通用聊天机器人；网页、收藏、引用和研究结果始终是产品中心。
 
@@ -24,7 +24,10 @@ components/    React 视图和局部交互
 hooks/         可复用的浏览器/React 状态适配
 services/      领域用例、存储、外部客户端、采集与导出
 types/         跨模块共享的领域类型和协议
+theme/         品牌主题（antd 设计令牌，两个入口共用）
 utils/         无业务状态的通用工具
+tests/         Vitest 单元与组件测试
+scripts/       图标生成等维护脚本
 public/        静态资源
 docs/          架构决策、升级计划和用户可审阅的设计说明
 ```
@@ -54,8 +57,8 @@ entrypoints/components/hooks → services → types/utils
 
 ## 5. 样式与可访问性
 
-- 视觉基线沿用 Ant Design：主色 `#1677ff`、页面底色 `#f5f5f5`、次级边框 `#f0f0f0`、基础圆角 6px、卡片圆角 8px。
-- 新样式优先复用语义 token；不要继续散落新的近似色、阴影和圆角值。建立全局 token 后，旧值按模块渐进迁移。
+- 视觉基线为品牌主题（墨青/翡翠 + 鎏金 + 暖纸）：antd 令牌集中在 `theme/brand.ts`（主色 `#0d9488`、页面底色 `#f7f6f3`、基础圆角 8px），自定义样式使用 `entrypoints/sidepanel/style.css` `:root` 的 `--pt-*` 设计令牌；侧边栏与设置页共用这两套令牌。
+- 新样式必须复用现有语义 token，不得散落新的近似色、阴影和圆角值；缺少令牌时先在 `:root` / `brand.ts` 中补充，再引用。
 - 同一语义只保留一种视觉语言：引用、标签、状态、错误和危险操作不可互相借用样式。
 - 所有可点击元素优先使用原生 `button`/`a`，必须有 `:focus-visible` 状态。只靠图标表达的按钮必须有可访问名称。
 - 折叠控件必须同步 `aria-expanded`，并用 `aria-controls` 指向受控区域。
@@ -95,7 +98,7 @@ entrypoints/components/hooks → services → types/utils
 
 ## 9. AI 客户端与上下文
 
-- `deepseek-client.ts` 当前兼容 OpenAI Chat Completions；新增供应商时应引入 `ModelProviderAdapter`，不要继续堆叠供应商条件分支。
+- AI 请求统一走 `services/ai/openai-compatible-provider.ts`（OpenAI Chat Completions 兼容协议）；多供应商通过配置预设区分，不得在请求链路中堆叠供应商条件分支。出现非 OpenAI 兼容协议时才引入协议适配层。
 - 所有请求必须有超时、`AbortSignal`、有限重试和用户可理解的错误映射；取消不得显示为网络故障。
 - 提示词是版本化协议。修改结构化输出、引用格式或工具规则时，必须增加解析和回归测试。
 - 上下文预算按来源数分配并设置总上限；截断必须可预期，不得把密钥、内部设置或无关历史带入提示词。
@@ -121,18 +124,13 @@ entrypoints/components/hooks → services → types/utils
 
 ## 12. 测试与交付门槛
 
-当前最低门槛：
-
-```bash
-pnpm compile
-pnpm build
-```
-
-引入测试基础设施后，提交前还必须运行：
+提交前必须全部通过（CI 在每次 push 时执行相同检查）：
 
 ```bash
 pnpm lint
+pnpm compile
 pnpm test
+pnpm build
 ```
 
 测试优先级：
@@ -142,7 +140,7 @@ pnpm test
 3. 引用编号、Markdown 引用解析和历史引用固化回归测试。
 4. AI 流式 SSE、超时、取消、异常 JSON 和工具循环测试。
 5. 使用 WXT fake browser 测试 storage、runtime message 和权限分支。
-6. 关键人工冒烟：当前页问答、收藏/编辑/删除、历史恢复、多来源探究、右键引用、截图、MCP、JSON/Obsidian 导出。
+6. 关键人工冒烟：当前页问答、收藏/编辑/删除、历史恢复、多来源探究、右键引用与收藏此页/链接、快捷键、截图、多供应商切换、MCP、JSON/Obsidian 导出。
 
 若仓库尚无对应脚本，不得伪称测试通过；应明确记录“未配置”并把新增脚本作为独立工程任务。
 
