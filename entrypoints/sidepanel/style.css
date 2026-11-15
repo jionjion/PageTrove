@@ -1505,6 +1505,19 @@ body {
   margin-top: 6px;
 }
 
+/* 详情操作行:左侧内容操作(阅读/对话/原文/导出),保存提交右对齐分隔 */
+.clip-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.clip-detail-save {
+  margin-left: auto;
+}
+
 /* 选择模式下选中的卡片：高亮边框 + 左上角斜角勾选标记 */
 .clip-card-selected {
   position: relative;
@@ -1812,4 +1825,218 @@ body {
   .pt-keycap {
     transition: none;
   }
+}
+
+/* ── 收藏阅读视图 ──────────────────────────────────────────────
+   全屏抽屉:暖纸底沉浸阅读面。长文排版独立于聊天气泡:
+   更大字号、更松行高段距,行宽居中受限,随面板宽度自适应。 */
+.clip-reader-drawer .ant-drawer-header {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--pt-line);
+}
+
+.clip-reader-drawer .ant-drawer-body {
+  padding: 0;
+  background: var(--pt-paper);
+}
+
+.clip-reader-header {
+  min-width: 0;
+}
+
+.clip-reader-header .page-title-row > .ant-typography {
+  flex: 1;
+  min-width: 0;
+}
+
+.clip-reader-meta {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+}
+
+.clip-reader-alert {
+  margin: 16px 24px 0;
+}
+
+.clip-reader {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 20px 24px 48px;
+  color: var(--pt-ink);
+  font-size: 15px;
+  line-height: 1.85;
+  word-break: break-word;
+}
+
+.clip-reader > :first-child {
+  margin-top: 0;
+}
+
+.clip-reader > :last-child {
+  margin-bottom: 0;
+}
+
+.clip-reader p {
+  margin: 0 0 1em;
+}
+
+.clip-reader h1,
+.clip-reader h2,
+.clip-reader h3,
+.clip-reader h4 {
+  margin: 1.6em 0 0.6em;
+  color: var(--pt-primary-deep);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.clip-reader h1 {
+  font-size: 22px;
+}
+
+.clip-reader h2 {
+  font-size: 19px;
+}
+
+.clip-reader h3 {
+  font-size: 17px;
+}
+
+.clip-reader h4 {
+  font-size: 15px;
+}
+
+.clip-reader ul,
+.clip-reader ol {
+  margin: 0 0 1em;
+  padding-left: 1.6em;
+}
+
+.clip-reader li {
+  margin: 0.25em 0;
+}
+
+.clip-reader blockquote {
+  margin: 1em 0;
+  padding: 6px 14px;
+  border-left: 3px solid var(--pt-teal-3);
+  border-radius: 0 8px 8px 0;
+  background: var(--pt-teal-1);
+  color: var(--pt-ink-2);
+}
+
+.clip-reader blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+.clip-reader code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--pt-line);
+  font-size: 0.875em;
+}
+
+.clip-reader pre {
+  overflow-x: auto;
+  margin: 1em 0;
+  padding: 12px 14px;
+  border: 1px solid var(--pt-line);
+  border-radius: 8px;
+  background: var(--pt-surface);
+  line-height: 1.6;
+}
+
+.clip-reader pre code {
+  padding: 0;
+  background: none;
+  font-size: 13px;
+}
+
+.clip-reader table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 1em 0;
+  font-size: 14px;
+}
+
+.clip-reader th,
+.clip-reader td {
+  border: 1px solid var(--pt-line);
+  padding: 6px 10px;
+}
+
+.clip-reader th {
+  background: var(--pt-teal-1);
+  color: var(--pt-primary-deep);
+}
+
+.clip-reader img {
+  max-width: 100%;
+}
+
+.clip-reader hr {
+  margin: 2em 0;
+  border: none;
+  border-top: 1px solid var(--pt-line);
+}
+
+.clip-reader a {
+  color: var(--pt-primary-deep);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.clip-reader a:hover {
+  color: var(--pt-primary);
+}
+
+.clip-reader a:focus-visible {
+  outline: 2px solid var(--pt-primary);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* 仅存选中片段时的降级提示条 */
+.clip-reader-fragment-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--pt-teal-border);
+  border-radius: 8px;
+  background: var(--pt-teal-1);
+  font-size: 12px;
+}
+
+.clip-reader-fragment {
+  color: var(--pt-ink-2);
+  white-space: pre-wrap;
+}
+
+/* 无正文提示块 */
+.clip-reader-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 72px 24px;
+  text-align: center;
+}
+
+.clip-reader-empty-icon {
+  margin-bottom: 4px;
+  color: var(--pt-teal-3);
+  font-size: 36px;
+}
+
+.clip-reader-empty-desc {
+  margin-bottom: 8px;
+  font-size: 12px;
+  line-height: 1.7;
 }

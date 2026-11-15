@@ -18,6 +18,7 @@ import {
   ExperimentOutlined,
   ExportOutlined,
   MessageOutlined,
+  ReadOutlined,
   SaveOutlined,
   StarOutlined,
 } from '@ant-design/icons';
@@ -36,6 +37,7 @@ import { onDataChanged } from '@/services/data-events';
 import { downloadClipMarkdown, downloadClipsArchive } from '@/services/obsidian-export';
 import { toErrorMessage } from '@/utils/errors';
 import { EmptyState } from '@/components/EmptyState';
+import { ClipReaderView } from '@/components/ClipReaderView';
 
 const MIN_RESEARCH = 2;
 const MAX_RESEARCH = 5;
@@ -62,6 +64,8 @@ export function ClipListView({ active, onChat, onResearch, onCollect }: Props) {
 
   const [expandedId, setExpandedId] = useState<string>();
   const [detail, setDetail] = useState<WebClip>();
+  /** 阅读抽屉;关闭后保留 clip,供退出动画期间继续展示内容 */
+  const [reader, setReader] = useState<{ clip: WebClip; open: boolean }>();
   const [editNote, setEditNote] = useState('');
   const [editTags, setEditTags] = useState<string[]>([]);
   const [error, setError] = useState<string>();
@@ -460,15 +464,14 @@ export function ClipListView({ active, onChat, onResearch, onCollect }: Props) {
                   tokenSeparators={[',', '，']}
                 />
 
-                <Space style={{ marginTop: 10 }} wrap>
+                <div className="clip-detail-actions">
                   <Button
                     size="small"
-                    icon={<ExportOutlined />}
-                    onClick={() => {
-                      if (detail) window.open(detail.url, '_blank');
-                    }}
+                    type="primary"
+                    icon={<ReadOutlined />}
+                    onClick={() => setReader({ clip: detail, open: true })}
                   >
-                    打开网页
+                    阅读
                   </Button>
                   {onChat && (
                     <Button
@@ -479,16 +482,26 @@ export function ClipListView({ active, onChat, onResearch, onCollect }: Props) {
                       对话
                     </Button>
                   )}
-                  <Tooltip title="导出文件可能包含你保存的网页内容和备注">
+                  <Button
+                    size="small"
+                    icon={<ExportOutlined />}
+                    onClick={() => {
+                      if (detail) window.open(detail.url, '_blank', 'noopener');
+                    }}
+                  >
+                    打开原文
+                  </Button>
+                  <Tooltip title="导出为 Markdown 文件，可能包含你保存的网页内容和备注">
                     <Button
                       size="small"
                       icon={<DownloadOutlined />}
                       onClick={() => void handleExportSingle(detail)}
                     >
-                      导出 Markdown
+                      导出
                     </Button>
                   </Tooltip>
                   <Button
+                    className="clip-detail-save"
                     size="small"
                     type="primary"
                     ghost
@@ -497,12 +510,26 @@ export function ClipListView({ active, onChat, onResearch, onCollect }: Props) {
                   >
                     保存修改
                   </Button>
-                </Space>
+                </div>
               </div>
             )}
           </Card>
         ))
       )}
+
+      <ClipReaderView
+        clip={reader?.clip}
+        open={Boolean(reader?.open)}
+        onClose={() =>
+          setReader((current) => (current ? { ...current, open: false } : current))
+        }
+        onUpdated={(next) => {
+          setReader((current) =>
+            current && current.clip.id === next.id ? { ...current, clip: next } : current,
+          );
+          setDetail((current) => (current?.id === next.id ? next : current));
+        }}
+      />
     </Space>
   );
 }
