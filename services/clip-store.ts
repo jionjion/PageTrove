@@ -36,6 +36,8 @@ function toIndexEntry(clip: WebClip): ClipIndexEntry {
     faviconUrl: clip.faviconUrl,
     summary: clip.summary,
     tags: clip.tags,
+    readAt: clip.readAt,
+    pinnedAt: clip.pinnedAt,
     createdAt: clip.createdAt,
   };
 }
@@ -131,6 +133,45 @@ export async function updateClip(
   return next;
 }
 
+/** 阅读/置顶是状态而非内容编辑:不 bump updatedAt,知识库同步不因已读而重写文件。 */
+async function patchClipFlags(
+  id: string,
+  patch: Pick<Partial<WebClip>, 'readAt' | 'pinnedAt'>,
+): Promise<void> {
+  const db = await openPageTroveDatabase();
+  try {
+    const tx = db.transaction(['clips', 'clipEntries'], 'readwrite');
+    const done = tx.done;
+    const clips = tx.objectStore('clips');
+    try {
+      const existing = await clips.get(id);
+      if (!existing) {
+        throw new AppError('SAVE_FAILED', '收藏不存在或已被删除');
+      }
+      const next = { ...existing, ...patch, id };
+      await clips.put(next);
+      await tx.objectStore('clipEntries').put(toIndexEntry(next));
+      await done;
+    } catch (error) {
+      await done.catch(() => undefined);
+      throw error;
+    }
+  } catch (error) {
+    throw mapDatabaseError(error);
+  }
+  emitDataChanged('clips');
+}
+
+/** 标记已读/未读;未读即清除 readAt。 */
+export async function setClipRead(id: string, read: boolean): Promise<void> {
+  await patchClipFlags(id, { readAt: read ? new Date().toISOString() : undefined });
+}
+
+/** 置顶/取消置顶;取消即清除 pinnedAt。 */
+export async function setClipPinned(id: string, pinned: boolean): Promise<void> {
+  await patchClipFlags(id, { pinnedAt: pinned ? new Date().toISOString() : undefined });
+}
+
 export async function removeClip(id: string): Promise<void> {
   const db = await openPageTroveDatabase();
   try {
@@ -208,23 +249,42 @@ export async function queryClips(query: ClipQuery = {}): Promise<ClipIndexEntry[
   if (query.domain) {
     entries = entries.filter((e) => e.domain === query.domain);
   }
+  if (query.status === 'unread') {
+    entries = entries.filter((e) => !e.readAt);
+  } else if (query.status === 'pinned') {
+    entries = entries.filter((e) => Boolean(e.pinnedAt));
+  }
 
-  entries.sort((a, b) =>
+  // 置顶始终排在最前,组内按收藏时间排序
+  const byCreated = (a: ClipIndexEntry, b: ClipIndexEntry) =>
     query.sort === 'createdAt_asc'
       ? a.createdAt.localeCompare(b.createdAt)
-      : b.createdAt.localeCompare(a.createdAt),
-  );
+      : b.createdAt.localeCompare(a.createdAt);
+  entries.sort((a, b) => {
+    const pinnedDiff = Number(Boolean(b.pinnedAt)) - Number(Boolean(a.pinnedAt));
+    return pinnedDiff !== 0 ? pinnedDiff : byCreated(a, b);
+  });
   return entries;
 }
 
-/** 收集索引中出现过的全部标签，用于筛选器 */
-export async function collectFacets(): Promise<{ tags: string[] }> {
+/** 收集索引中出现过的全部标签与状态计数，用于筛选器 */
+export async function collectFacets(): Promise<{
+  tags: string[];
+  counts: { all: number; unread: number; pinned: number };
+}> {
   const entries = await readAllEntries();
   const tags = new Set<string>();
+  let unread = 0;
+  let pinned = 0;
   for (const entry of entries) {
     entry.tags.forEach((t) => tags.add(t));
+    if (!entry.readAt) unread++;
+    if (entry.pinnedAt) pinned++;
   }
-  return { tags: [...tags].sort() };
+  return {
+    tags: [...tags].sort(),
+    counts: { all: entries.length, unread, pinned },
+  };
 }
 
 /** 导出全部收藏为 JSON 字符串（不包含设置和 API Key） */
@@ -288,11 +348,15 @@ export function readTags(value: unknown): string[] {
   return [...new Set(tags)].slice(0, IMPORT_LIMITS.tagCount);
 }
 
-export function readIsoDate(value: unknown, fallback: string): string {
+function readOptionalIsoDate(value: unknown): string | undefined {
   const text = readOptionalString(value, 64);
-  if (!text) return fallback;
+  if (!text) return undefined;
   const time = Date.parse(text);
-  return Number.isNaN(time) ? fallback : new Date(time).toISOString();
+  return Number.isNaN(time) ? undefined : new Date(time).toISOString();
+}
+
+export function readIsoDate(value: unknown, fallback: string): string {
+  return readOptionalIsoDate(value) ?? fallback;
 }
 
 function nextImportId(value: unknown, usedIds: Set<string>): string {
@@ -338,6 +402,8 @@ export function normalizeImportedClip(
     userNote: readOptionalString(raw.userNote, IMPORT_LIMITS.note),
     selectedText: readOptionalString(raw.selectedText, IMPORT_LIMITS.selectedText),
     extractedText: readOptionalString(raw.extractedText, IMPORT_LIMITS.extractedText),
+    readAt: readOptionalIsoDate(raw.readAt),
+    pinnedAt: readOptionalIsoDate(raw.pinnedAt),
     createdAt,
     updatedAt: readIsoDate(raw.updatedAt, createdAt),
   };

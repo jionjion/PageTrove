@@ -5,6 +5,7 @@ import {
   Card,
   Input,
   Popconfirm,
+  Segmented,
   Select,
   Space,
   Tag,
@@ -18,6 +19,8 @@ import {
   ExperimentOutlined,
   ExportOutlined,
   MessageOutlined,
+  PushpinFilled,
+  PushpinOutlined,
   ReadOutlined,
   SaveOutlined,
   StarOutlined,
@@ -30,6 +33,8 @@ import {
   getClipsByIds,
   queryClips,
   removeClip,
+  setClipPinned,
+  setClipRead,
   updateClip,
 } from '@/services/clip-store';
 import { searchClipContents, parseQueryTerms } from '@/services/content-search';
@@ -42,6 +47,8 @@ import { ClipReaderView } from '@/components/ClipReaderView';
 const MIN_RESEARCH = 2;
 const MAX_RESEARCH = 5;
 const SEARCH_DEBOUNCE_MS = 250;
+
+type StatusFilter = 'all' | 'unread' | 'pinned';
 
 interface Props {
   /** 视图是否可见；变为可见时刷新列表 */
@@ -58,7 +65,11 @@ export function ClipListView({ active, onChat, onResearch, onCollect }: Props) {
   const [entries, setEntries] = useState<ClipIndexEntry[]>([]);
   const [keyword, setKeyword] = useState('');
   const [tags, setTags] = useState<string[]>([]);
-  const [facets, setFacets] = useState<{ tags: string[] }>({ tags: [] });
+  const [status, setStatus] = useState<StatusFilter>('all');
+  const [facets, setFacets] = useState<{
+    tags: string[];
+    counts: { all: number; unread: number; pinned: number };
+  }>({ tags: [], counts: { all: 0, unread: 0, pinned: 0 } });
   /** 全文搜索命中片段：clipId -> 片段 */
   const [excerpts, setExcerpts] = useState<Record<string, string>>({});
 
@@ -79,53 +90,63 @@ export function ClipListView({ active, onChat, onResearch, onCollect }: Props) {
   const requestIdRef = useRef(0);
   const debounceRef = useRef<ReturnType<typeof setTimeout>>();
 
-  const runSearch = useCallback(async (query: string, tagFilter: string[]) => {
-    const requestId = ++requestIdRef.current;
-    const index = await queryClips({ tags: tagFilter });
+  const runSearch = useCallback(
+    async (query: string, tagFilter: string[], statusFilter: StatusFilter) => {
+      const requestId = ++requestIdRef.current;
+      const index = await queryClips({
+        tags: tagFilter,
+        status: statusFilter === 'all' ? undefined : statusFilter,
+      });
 
-    const terms = parseQueryTerms(query);
-    if (terms.length === 0) {
+      const terms = parseQueryTerms(query);
+      if (terms.length === 0) {
+        if (requestId !== requestIdRef.current) return;
+        setEntries(index);
+        setExcerpts({});
+        return;
+      }
+
+      // 先用索引字段过滤：索引已命中的无需读详情即可显示，
+      // 未命中的读取详情做正文级搜索。
+      const cache = detailCacheRef.current;
+      const missingIds = index
+        .filter((entry) => !cache.has(entry.id))
+        .map((entry) => entry.id);
+      if (missingIds.length > 0) {
+        const loaded = await getClipsByIds(missingIds);
+        for (const clip of loaded) cache.set(clip.id, clip);
+      }
       if (requestId !== requestIdRef.current) return;
-      setEntries(index);
-      setExcerpts({});
-      return;
-    }
 
-    // 先用索引字段过滤：索引已命中的无需读详情即可显示，
-    // 未命中的读取详情做正文级搜索。
-    const cache = detailCacheRef.current;
-    const missingIds = index
-      .filter((entry) => !cache.has(entry.id))
-      .map((entry) => entry.id);
-    if (missingIds.length > 0) {
-      const loaded = await getClipsByIds(missingIds);
-      for (const clip of loaded) cache.set(clip.id, clip);
-    }
-    if (requestId !== requestIdRef.current) return;
+      const clips = index
+        .map((entry) => cache.get(entry.id))
+        .filter((clip): clip is WebClip => Boolean(clip));
+      const hits = searchClipContents(clips, query);
+      if (requestId !== requestIdRef.current) return;
 
-    const clips = index
-      .map((entry) => cache.get(entry.id))
-      .filter((clip): clip is WebClip => Boolean(clip));
-    const hits = searchClipContents(clips, query);
-    if (requestId !== requestIdRef.current) return;
-
-    const order = new Map(hits.map((hit, position) => [hit.id, position]));
-    const nextExcerpts: Record<string, string> = {};
-    for (const hit of hits) {
-      if (hit.excerpt) nextExcerpts[hit.id] = hit.excerpt;
-    }
-    setEntries(
-      index
-        .filter((entry) => order.has(entry.id))
-        .sort((a, b) => order.get(a.id)! - order.get(b.id)!),
-    );
-    setExcerpts(nextExcerpts);
-  }, []);
+      const order = new Map(hits.map((hit, position) => [hit.id, position]));
+      const nextExcerpts: Record<string, string> = {};
+      for (const hit of hits) {
+        if (hit.excerpt) nextExcerpts[hit.id] = hit.excerpt;
+      }
+      // 搜索结果同样置顶优先,区内保持相关度顺序
+      setEntries(
+        index
+          .filter((entry) => order.has(entry.id))
+          .sort((a, b) => {
+            const pinnedDiff = Number(Boolean(b.pinnedAt)) - Number(Boolean(a.pinnedAt));
+            return pinnedDiff !== 0 ? pinnedDiff : order.get(a.id)! - order.get(b.id)!;
+          }),
+      );
+      setExcerpts(nextExcerpts);
+    },
+    [],
+  );
 
   const refresh = useCallback(async () => {
     setFacets(await collectFacets());
-    await runSearch(keyword, tags);
-  }, [keyword, tags, runSearch]);
+    await runSearch(keyword, tags, status);
+  }, [keyword, tags, status, runSearch]);
 
   // 收藏数据变化时使详情缓存失效；视图可见时刷新列表
   useEffect(() => {
@@ -154,10 +175,42 @@ export function ClipListView({ active, onChat, onResearch, onCollect }: Props) {
     }
     const clip = await getClip(id);
     if (clip) {
+      // 打开详情即视为已读;标记失败不阻断阅读
+      let shown = clip;
+      if (!clip.readAt) {
+        try {
+          await setClipRead(id, true);
+          shown = { ...clip, readAt: new Date().toISOString() };
+        } catch (e) {
+          setError(toErrorMessage(e));
+        }
+      }
       setExpandedId(id);
-      setDetail(clip);
+      setDetail(shown);
       setEditNote(clip.userNote ?? '');
       setEditTags(clip.tags);
+    }
+  };
+
+  const handleTogglePin = async (entry: ClipIndexEntry) => {
+    try {
+      await setClipPinned(entry.id, !entry.pinnedAt);
+    } catch (e) {
+      setError(toErrorMessage(e));
+    }
+  };
+
+  const handleToggleRead = async () => {
+    if (!detail) return;
+    try {
+      const nextRead = !detail.readAt;
+      await setClipRead(detail.id, nextRead);
+      setDetail({
+        ...detail,
+        readAt: nextRead ? new Date().toISOString() : undefined,
+      });
+    } catch (e) {
+      setError(toErrorMessage(e));
     }
   };
 
@@ -269,8 +322,10 @@ export function ClipListView({ active, onChat, onResearch, onCollect }: Props) {
     onResearch?.(scope);
   };
 
-  /** 有关键词或标签筛选时,空列表视为"无匹配"而非"还没有收藏" */
-  const filtering = keyword.trim() !== '' || tags.length > 0;
+  /** 有关键词、标签或状态筛选时,空列表视为"无匹配"而非"还没有收藏" */
+  const filtering = keyword.trim() !== '' || tags.length > 0 || status !== 'all';
+  /** 未读筛选清空(无关键词/标签):稍后读 pile 已读完 */
+  const unreadEmpty = status === 'unread' && keyword.trim() === '' && tags.length === 0;
 
   return (
     <Space direction="vertical" size={10} style={{ display: 'flex' }}>
@@ -279,6 +334,16 @@ export function ClipListView({ active, onChat, onResearch, onCollect }: Props) {
         allowClear
         value={keyword}
         onChange={(e) => setKeyword(e.target.value)}
+      />
+      <Segmented
+        size="small"
+        value={status}
+        onChange={(value) => setStatus(value as StatusFilter)}
+        options={[
+          { label: `全部 ${facets.counts.all}`, value: 'all' },
+          { label: `未读 ${facets.counts.unread}`, value: 'unread' },
+          { label: `置顶 ${facets.counts.pinned}`, value: 'pinned' },
+        ]}
       />
       <div style={{ display: 'flex', gap: 8 }}>
         <Select
@@ -342,12 +407,16 @@ export function ClipListView({ active, onChat, onResearch, onCollect }: Props) {
 
       {entries.length === 0 ? (
         <EmptyState
-          art={filtering ? 'search' : 'clips'}
-          title={filtering ? '没有匹配的收藏' : '还没有收藏'}
+          art={filtering && !unreadEmpty ? 'search' : 'clips'}
+          title={
+            unreadEmpty ? '没有未读收藏' : filtering ? '没有匹配的收藏' : '还没有收藏'
+          }
           description={
-            filtering
-              ? '换个关键词，或清除标签筛选试试'
-              : '把值得保留的网页收进你的知识库'
+            unreadEmpty
+              ? '新收藏会出现在这里，打开详情后自动标为已读'
+              : filtering
+                ? '换个关键词，或清除标签筛选试试'
+                : '把值得保留的网页收进你的知识库'
           }
           action={
             filtering
@@ -357,6 +426,7 @@ export function ClipListView({ active, onChat, onResearch, onCollect }: Props) {
                   onClick: () => {
                     setKeyword('');
                     setTags([]);
+                    setStatus('all');
                   },
                 }
               : onCollect
@@ -371,13 +441,22 @@ export function ClipListView({ active, onChat, onResearch, onCollect }: Props) {
             size="small"
             hoverable
             className={
-              selecting && selected.has(entry.id) ? 'clip-card-selected' : undefined
+              [
+                selecting && selected.has(entry.id) ? 'clip-card-selected' : '',
+                !entry.readAt ? 'clip-card-unread' : '',
+              ]
+                .filter(Boolean)
+                .join(' ') || undefined
             }
             styles={{ body: { padding: '8px 12px' } }}
             onClick={() => void openDetail(entry.id)}
           >
             {selecting && selected.has(entry.id) && (
               <span className="clip-select-corner" />
+            )}
+            {/* 未读丝带角标;选中态的勾选角标优先,避免同角重叠 */}
+            {!entry.readAt && !(selecting && selected.has(entry.id)) && (
+              <span className="clip-unread-corner" />
             )}
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <div style={{ flex: 1, minWidth: 0 }}>
@@ -400,21 +479,39 @@ export function ClipListView({ active, onChat, onResearch, onCollect }: Props) {
                 </div>
               </div>
               {!selecting && (
-                <Popconfirm
-                  title="删除这条收藏？"
-                  okText="删除"
-                  cancelText="取消"
-                  okButtonProps={{ danger: true }}
-                  onConfirm={() => void handleDelete(entry.id)}
-                >
-                  <Button
-                    size="small"
-                    type="text"
-                    danger
-                    icon={<DeleteOutlined />}
-                    onClick={(e) => e.stopPropagation()}
-                  />
-                </Popconfirm>
+                <>
+                  <Tooltip title={entry.pinnedAt ? '取消置顶' : '置顶'}>
+                    <Button
+                      size="small"
+                      type="text"
+                      className={
+                        entry.pinnedAt
+                          ? 'clip-pin-button clip-pin-active'
+                          : 'clip-pin-button'
+                      }
+                      icon={entry.pinnedAt ? <PushpinFilled /> : <PushpinOutlined />}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleTogglePin(entry);
+                      }}
+                    />
+                  </Tooltip>
+                  <Popconfirm
+                    title="删除这条收藏？"
+                    okText="删除"
+                    cancelText="取消"
+                    okButtonProps={{ danger: true }}
+                    onConfirm={() => void handleDelete(entry.id)}
+                  >
+                    <Button
+                      size="small"
+                      type="text"
+                      danger
+                      icon={<DeleteOutlined />}
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                  </Popconfirm>
+                </>
               )}
             </div>
 
@@ -472,6 +569,9 @@ export function ClipListView({ active, onChat, onResearch, onCollect }: Props) {
                     onClick={() => setReader({ clip: detail, open: true })}
                   >
                     阅读
+                  </Button>
+                  <Button size="small" onClick={() => void handleToggleRead()}>
+                    {detail.readAt ? '标为未读' : '标为已读'}
                   </Button>
                   {onChat && (
                     <Button

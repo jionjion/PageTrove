@@ -1505,6 +1505,33 @@ body {
   margin-top: 6px;
 }
 
+/* 未读丝带:卡片左上角的鎏金三角角标(与选中勾选角标同形制) */
+.clip-card-unread {
+  position: relative;
+  overflow: hidden;
+}
+
+.clip-unread-corner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: 22px;
+  height: 22px;
+  background: linear-gradient(135deg, var(--pt-gold-deep), var(--pt-gold));
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  pointer-events: none;
+}
+
+/* 置顶按钮:默认灰,置顶后鎏金实心 */
+.clip-pin-button {
+  color: var(--pt-ink-3);
+}
+
+.clip-pin-active {
+  color: var(--pt-gold-deep);
+}
+
 /* 详情操作行:左侧内容操作(阅读/对话/原文/导出),保存提交右对齐分隔 */
 .clip-detail-actions {
   display: flex;

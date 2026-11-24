@@ -4,7 +4,7 @@ import type { ChatIndexEntry, ChatSession } from '@/types/chat';
 import { AppError } from '@/utils/errors';
 
 export const DB_NAME = 'pagetrove';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 interface MetaRecord {
   key: string;
@@ -87,7 +87,7 @@ export function openPageTroveDatabase(): Promise<PageTroveDB> {
     let db: PageTroveDB;
     try {
       db = await openDB<PageTroveDatabase>(DB_NAME, DB_VERSION, {
-        upgrade(database, oldVersion) {
+        upgrade(database, oldVersion, _newVersion, transaction) {
           if (oldVersion < 1) {
             database.createObjectStore('meta', { keyPath: 'key' });
             database.createObjectStore('clips', { keyPath: 'id' });
@@ -103,6 +103,22 @@ export function openPageTroveDatabase(): Promise<PageTroveDB> {
               keyPath: 'id',
             });
             chatEntries.createIndex('updatedAt', 'updatedAt');
+          }
+          if (oldVersion < 2) {
+            // 旧收藏一律视为已读:readAt 回填为 createdAt,未读列表只追踪此后的新收藏。
+            const backfillReadAt = async (storeName: 'clips' | 'clipEntries') => {
+              let cursor = await transaction.objectStore(storeName).openCursor();
+              while (cursor) {
+                if (!cursor.value.readAt) {
+                  await cursor.update({
+                    ...cursor.value,
+                    readAt: cursor.value.createdAt,
+                  });
+                }
+                cursor = await cursor.continue();
+              }
+            };
+            void backfillReadAt('clips').then(() => backfillReadAt('clipEntries'));
           }
         },
         blocked() {

@@ -2,10 +2,7 @@ import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fakeBrowser } from 'wxt/testing';
-import {
-  closePageTroveDatabase,
-  openPageTroveDatabase,
-} from '@/services/database';
+import { closePageTroveDatabase, openPageTroveDatabase } from '@/services/database';
 import { createClip, exportAll, importAll } from '@/services/clip-store';
 import type { WebClip } from '@/types/clip';
 
@@ -65,15 +62,11 @@ describe('importAll 错误路径（不落库）', () => {
     await expect(importAll(JSON.stringify({ clips: [] }))).rejects.toThrow(
       '不支持的导出版本',
     );
-    await expect(importAll(exportJson([], 2))).rejects.toThrow(
-      '不支持的导出版本',
-    );
+    await expect(importAll(exportJson([], 2))).rejects.toThrow('不支持的导出版本');
   });
 
   it('缺少 clips 字段抛错', async () => {
-    await expect(importAll(JSON.stringify({ version: 1 }))).rejects.toThrow(
-      'clips 字段',
-    );
+    await expect(importAll(JSON.stringify({ version: 1 }))).rejects.toThrow('clips 字段');
   });
 
   it('超过 5000 条抛错', async () => {
@@ -165,6 +158,57 @@ describe('importAll 导入与一致性', () => {
     const db = await openPageTroveDatabase();
     const [clip] = await db.getAll('clips');
     expect(clip.title).toBe('第一条');
+  });
+});
+
+describe('importAll 阅读/置顶状态字段', () => {
+  it('合法 readAt/pinnedAt 保留，非法值与旧备份缺省丢弃', async () => {
+    await importAll(
+      exportJson([
+        {
+          url: 'https://a.example.com',
+          title: '已读置顶',
+          readAt: '2026-11-01T08:00:00.000Z',
+          pinnedAt: '2026-11-02T09:30:00.000Z',
+        },
+        {
+          url: 'https://b.example.com',
+          title: '非法值',
+          readAt: 'not-a-date',
+          pinnedAt: 42,
+        },
+        { url: 'https://c.example.com', title: '旧备份无字段' },
+      ]),
+    );
+    const db = await openPageTroveDatabase();
+    const clips = await db.getAll('clips');
+    const byTitle = new Map(clips.map((c) => [c.title, c]));
+    expect(byTitle.get('已读置顶')).toMatchObject({
+      readAt: '2026-11-01T08:00:00.000Z',
+      pinnedAt: '2026-11-02T09:30:00.000Z',
+    });
+    expect(byTitle.get('非法值')?.readAt).toBeUndefined();
+    expect(byTitle.get('非法值')?.pinnedAt).toBeUndefined();
+    expect(byTitle.get('旧备份无字段')?.readAt).toBeUndefined();
+  });
+
+  it('导出再导入保留阅读/置顶状态', async () => {
+    await createClip(
+      makeClip({
+        readAt: '2026-11-01T08:00:00.000Z',
+        pinnedAt: '2026-11-02T09:30:00.000Z',
+      }),
+    );
+    const json = await exportAll();
+
+    await closePageTroveDatabase();
+    globalThis.indexedDB = new IDBFactory();
+
+    await importAll(json);
+    const db = await openPageTroveDatabase();
+    const [clip] = await db.getAll('clips');
+    expect(clip.readAt).toBe('2026-11-01T08:00:00.000Z');
+    expect(clip.pinnedAt).toBe('2026-11-02T09:30:00.000Z');
   });
 });
 
