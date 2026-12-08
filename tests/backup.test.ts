@@ -882,6 +882,8 @@ describe('export → import roundtrip', () => {
       url: 'https://a.com',
       normalizedUrl: 'https://a.com',
       title: 'A',
+      readAt: '2026-11-20T08:00:00.000Z',
+      pinnedAt: '2026-11-21T09:00:00.000Z',
     });
     const clip2 = makeClip({
       url: 'https://b.com',
@@ -938,6 +940,14 @@ describe('export → import roundtrip', () => {
     const restored = await db2.getAll('clips');
     expect(restored.length).toBe(2);
     expect(restored.map((c) => c.title).sort()).toEqual(['A', 'B']);
+
+    const restoredEntries = await db2.getAll('clipEntries');
+    const restoredEntryA = restoredEntries.find((e) => e.title === 'A');
+    const restoredEntryB = restoredEntries.find((e) => e.title === 'B');
+    expect(restoredEntryA?.readAt).toBe('2026-11-20T08:00:00.000Z');
+    expect(restoredEntryA?.pinnedAt).toBe('2026-11-21T09:00:00.000Z');
+    expect(restoredEntryB?.readAt).toBeUndefined();
+    expect(restoredEntryB?.pinnedAt).toBeUndefined();
 
     const restoredChats = await db2.getAll('chats');
     expect(restoredChats.length).toBe(1);

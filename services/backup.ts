@@ -1,5 +1,5 @@
 import { strToU8, unzipSync, zipSync } from 'fflate';
-import type { ClipIndexEntry, WebClip } from '@/types/clip';
+import type { WebClip } from '@/types/clip';
 import type {
   ChatMessage,
   ChatScope,
@@ -21,6 +21,7 @@ import { emitDataChanged } from '@/services/data-events';
 import { isActiveToolExecutionClaim, buildChatIndexEntry } from '@/services/chat-store';
 import { normalizeChatCustomTitle } from '@/utils/chat-title';
 import {
+  buildClipIndexEntry,
   isRecord,
   normalizeImportedClip,
   readHttpUrl,
@@ -30,7 +31,7 @@ import {
 
 const BACKUP_FORMAT = 'pagetrove-backup';
 const BACKUP_VERSION = 1;
-const APP_VERSION = '1.3';
+const APP_VERSION = '1.5';
 const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
 const MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
 const MAX_COMPRESSION_RATIO = 1_000;
@@ -150,20 +151,6 @@ export function sanitizeSettingsForBackup(settings: ExtensionSettings): BackupSe
     mcpServers: settings.mcpServers.map(
       ({ bearerToken: _bearerToken, headersJson: _headersJson, ...server }) => server,
     ),
-  };
-}
-
-function toClipIndexEntry(clip: WebClip): ClipIndexEntry {
-  return {
-    id: clip.id,
-    title: clip.title,
-    url: clip.url,
-    normalizedUrl: clip.normalizedUrl,
-    domain: clip.domain,
-    faviconUrl: clip.faviconUrl,
-    summary: clip.summary,
-    tags: clip.tags,
-    createdAt: clip.createdAt,
   };
 }
 
@@ -880,7 +867,7 @@ export async function importBackup(
       }
       for (const clip of plan.clips) {
         await clipsStore.add(clip);
-        await clipEntriesStore.add(toClipIndexEntry(clip));
+        await clipEntriesStore.add(buildClipIndexEntry(clip));
       }
       for (const chat of plan.chats) {
         await chatsStore.add(chat);

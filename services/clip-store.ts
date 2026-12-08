@@ -26,7 +26,8 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function toIndexEntry(clip: WebClip): ClipIndexEntry {
+/** 构建收藏的轻量索引项，供日常写入与完整备份恢复共用。 */
+export function buildClipIndexEntry(clip: WebClip): ClipIndexEntry {
   return {
     id: clip.id,
     title: clip.title,
@@ -59,7 +60,7 @@ export async function createClip(clip: WebClip, signal?: AbortSignal): Promise<v
     try {
       signal?.throwIfAborted();
       await tx.objectStore('clips').add(clip);
-      await tx.objectStore('clipEntries').add(toIndexEntry(clip));
+      await tx.objectStore('clipEntries').add(buildClipIndexEntry(clip));
       await done;
     } catch (error) {
       await done.catch(() => undefined);
@@ -112,7 +113,7 @@ export async function updateClip(
         updatedAt: new Date().toISOString(),
       };
       await clips.put(next);
-      await tx.objectStore('clipEntries').put(toIndexEntry(next));
+      await tx.objectStore('clipEntries').put(buildClipIndexEntry(next));
       await done;
     } catch (error) {
       await done.catch(() => undefined);
@@ -150,7 +151,7 @@ async function patchClipFlags(
       }
       const next = { ...existing, ...patch, id };
       await clips.put(next);
-      await tx.objectStore('clipEntries').put(toIndexEntry(next));
+      await tx.objectStore('clipEntries').put(buildClipIndexEntry(next));
       await done;
     } catch (error) {
       await done.catch(() => undefined);
@@ -481,7 +482,7 @@ export async function importAll(json: string): Promise<ImportResult> {
       try {
         for (const clip of importedClips) {
           await clipsStore.add(clip);
-          await entriesStore.add(toIndexEntry(clip));
+          await entriesStore.add(buildClipIndexEntry(clip));
         }
         await done;
       } catch (error) {
