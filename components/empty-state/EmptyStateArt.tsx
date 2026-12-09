@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 
 /**
  * 空状态品牌插画集:与对话欢迎页(ChatEmptyState)同一视觉语言——
@@ -347,17 +347,19 @@ export function ResearchArt() {
 
 /** 受限:浏览器窗口 + 锁形徽标(内部页面不可收藏)。 */
 export function BlockedArt() {
+  // 对话与收录视图可同时挂载这张插画，渐变和滤镜应引用各自的 SVG。
+  const prefix = `ptb${useId()}`;
   return (
-    <ArtFrame prefix="ptb">
+    <ArtFrame prefix={prefix}>
       <defs>
-        <linearGradient id="ptb-lock" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={`${prefix}-lock`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#ffd666" />
           <stop offset="100%" stopColor="#fa8c16" />
         </linearGradient>
       </defs>
 
       {/* 浏览器窗口 */}
-      <g filter="url(#ptb-soft)">
+      <g filter={`url(#${prefix}-soft)`}>
         <rect
           x="52"
           y="34"
@@ -390,7 +392,7 @@ export function BlockedArt() {
         cx="100"
         cy="98"
         r="18"
-        fill="url(#ptb-lock)"
+        fill={`url(#${prefix}-lock)`}
         stroke="#ffffff"
         strokeWidth="2.5"
       />

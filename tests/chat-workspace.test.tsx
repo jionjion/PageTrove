@@ -154,6 +154,39 @@ afterEach(async () => {
 });
 
 describe('侧栏随网页切换对话', () => {
+  it('浏览器内部页显示带插画的提示，切回文章后仍能继续编辑草稿', async () => {
+    const navigate = showWorkspace();
+    await writeDraft('尚未发出的文章问题');
+    navigate({
+      tabId: 3,
+      url: 'chrome://settings/',
+      domain: 'settings',
+      title: '设置',
+      unsupported: true,
+    });
+    const title = await screen.findByRole('heading', { name: '打开网页，开始对话' });
+    expect(title.closest('[role="status"]')).toBeTruthy();
+    expect(
+      title.closest('[data-static]')?.querySelector('[aria-hidden="true"] svg'),
+    ).toBeTruthy();
+    expect(visibleText('切换到文章或文档页面，就可以围绕内容提问。')).toBeDefined();
+    expect(screen.queryByRole('textbox', { name: '输入问题' })).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+    navigate(pageA);
+    expect((await composer()).value).toBe('尚未发出的文章问题');
+    expect(screen.queryByRole('heading', { name: '打开网页，开始对话' })).toBeNull();
+  });
+
+  it('首次标签查询尚未完成时等待读取结果，避免提前显示内部页提示', async () => {
+    const initial = { url: '', domain: '', title: '', unsupported: true, pending: true };
+    const navigate = showWorkspace(initial);
+    expect(screen.queryByRole('heading', { name: '打开网页，开始对话' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: '输入问题' })).toBeNull();
+    navigate(pageA);
+    await screen.findByRole('heading', { name: '从阅读到理解' });
+    expect(screen.queryByRole('heading', { name: '打开网页，开始对话' })).toBeNull();
+  });
+
   it('空白网页之间切换时旧欢迎区持续可见且禁止输入，读取就绪后再显示新网页', async () => {
     const navigate = showWorkspace();
     await composer();

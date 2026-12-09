@@ -3,6 +3,8 @@ import { browser, type Browser } from 'wxt/browser';
 import { isUnsupportedUrl } from '@/services/url-utils';
 
 export interface CurrentTabInfo {
+  /** 首次查询尚未完成，侧栏应等待结果再显示页面提示。 */
+  pending?: boolean;
   tabId?: number;
   url: string;
   title: string;
@@ -40,7 +42,7 @@ function toInfo(tab: Browser.tabs.Tab | undefined): CurrentTabInfo {
 
 /** 跟踪当前激活标签页的基础信息，标签切换或页面跳转时自动更新 */
 export function useCurrentTab(): CurrentTabInfo {
-  const [info, setInfo] = useState<CurrentTabInfo>(EMPTY);
+  const [info, setInfo] = useState<CurrentTabInfo>({ ...EMPTY, pending: true });
 
   useEffect(() => {
     let latestQuery = 0;

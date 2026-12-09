@@ -33,16 +33,18 @@ export function EmptyState({
   title,
   description,
   action,
+  staticWelcome,
 }: {
   art: EmptyStateArt;
   title: string;
   description: string;
   action?: EmptyStateAction;
+  staticWelcome?: boolean;
 }) {
   const Art = ART_MAP[art];
   return (
     <div className="empty-state">
-      <div className="chat-welcome">
+      <div className="chat-welcome" data-static={staticWelcome || undefined}>
         <div className="chat-welcome-hero" aria-hidden="true">
           <Art />
         </div>

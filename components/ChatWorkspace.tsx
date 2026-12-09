@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { Alert, Button } from 'antd';
 import { ChatView } from '@/components/ChatView';
+import { EmptyState } from '@/components/EmptyState';
 import type { ChatCommand } from '@/hooks/useChatController';
 import type { CurrentTabInfo } from '@/hooks/useCurrentTab';
 import { getLastPageChat, pageChatUrl } from '@/services/chat-store';
@@ -84,9 +85,14 @@ export function ChatWorkspace({ active, tab, command }: WorkspaceProps) {
   if (visibleKey && active && current) keys.add(visibleKey);
   return (
     <>
-      {!current && active && (
-        <div className="app-body">
-          <span role="status">请切换到普通网页开始对话</span>
+      {!current && active && !tab.pending && (
+        <div className="app-body" role="status">
+          <EmptyState
+            art="blocked"
+            title="打开网页，开始对话"
+            description="切换到文章或文档页面，就可以围绕内容提问。"
+            staticWelcome
+          />
         </div>
       )}
       {[...keys].map((key) => (

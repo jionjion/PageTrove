@@ -33,7 +33,7 @@ describe('useCurrentTab', () => {
       .mockReturnValueOnce(initial)
       .mockResolvedValueOnce([other]);
     const { result } = renderHook(useCurrentTab);
-    expect(result.current.url).toBe('');
+    expect(result.current).toMatchObject({ url: '', pending: true });
 
     await act(async () => {
       await fakeBrowser.tabs.onActivated.trigger({
@@ -42,6 +42,7 @@ describe('useCurrentTab', () => {
       });
     });
     expect(result.current.tabId).toBe(other.id);
+    expect(result.current.pending).toBeFalsy();
     await act(async () => finishInitial([article]));
     expect(result.current.url).toBe(other.url);
   });
