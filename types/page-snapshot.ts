@@ -1,3 +1,9 @@
+/** 用户发起页面操作时的地址及标签页，用于异步采集时核对目标。 */
+export interface PageTarget {
+  tabId?: number;
+  url: string;
+}
+
 export interface PageSnapshot {
   url: string;
   canonicalUrl?: string;

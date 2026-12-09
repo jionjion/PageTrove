@@ -687,7 +687,10 @@ describe('importBackup overwrite 策略', () => {
   it('清空现有数据后写入', async () => {
     await createClip(makeClip({ normalizedUrl: 'https://old.com/1' }));
     await createClip(makeClip({ normalizedUrl: 'https://old.com/2' }));
-    await saveChat(makeChat());
+    const page = { url: 'https://old.com/chat', title: '旧页面', content: '旧正文' };
+    await saveChat(makeChat({ page }));
+    const db = await openPageTroveDatabase();
+    expect(await db.count('pageChatSelections')).toBe(1);
 
     const zip = makeBackupZip({
       clips: [{ url: 'https://new.com/only', title: '唯一新收藏', tags: [] }],
@@ -702,6 +705,7 @@ describe('importBackup overwrite 策略', () => {
     const counts = await countAll();
     expect(counts.clips).toBe(1);
     expect(counts.chats).toBe(1);
+    expect(await db.count('pageChatSelections')).toBe(0);
   });
 
   it('备份含无效记录时拒绝覆盖且保留原数据', async () => {

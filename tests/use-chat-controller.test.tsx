@@ -112,6 +112,131 @@ beforeEach(() => {
 });
 
 describe('useChatController command ownership', () => {
+  it('右键引用等待处理时保留面板，提交上一条消息只清除本轮使用的引用', async () => {
+    const commandForQuote = (id: string): ChatCommand => ({
+      kind: 'new',
+      quote: {
+        id,
+        kind: 'quote',
+        tabId: 7,
+        title: '测试页',
+        url: 'https://example.com',
+        text: id,
+        createdAt: session.createdAt,
+      },
+    });
+    const hook = renderHook(
+      ({ command, nonce }) =>
+        useChatController({
+          initialSession: session,
+          command,
+          nonce,
+          onTitleChange: vi.fn(),
+        }),
+      { initialProps: { command: commandForQuote('引用 A'), nonce: 1 } },
+    );
+    expect(hook.result.current.draftQuote).toBeUndefined();
+    expect(hook.result.current.keepAlive).toBe(true);
+    await waitFor(() => expect(hook.result.current.draftQuote?.id).toBe('引用 A'));
+
+    const saving = deferred<void>();
+    mocks.saveChat.mockResolvedValue(undefined).mockReturnValueOnce(saving.promise);
+    mocks.streamChat.mockResolvedValue({ content: '回答' });
+    act(() => hook.result.current.setInput('第一个问题'));
+    let sending!: Promise<void>;
+    act(() => {
+      sending = hook.result.current.handleSend();
+    });
+    await waitFor(() => expect(mocks.saveChat).toHaveBeenCalledTimes(1));
+
+    hook.rerender({ command: commandForQuote('引用 B'), nonce: 2 });
+    await waitFor(() => expect(hook.result.current.draftQuote?.id).toBe('引用 B'));
+    saving.resolve();
+    await act(async () => sending);
+    expect(hook.result.current.draftQuote?.id).toBe('引用 B');
+    expect(hook.result.current.session?.messages.at(-2)?.content).toBe(
+      '> 引用 A\n\n第一个问题',
+    );
+    act(() => hook.result.current.setInput('第二个问题'));
+    await act(async () => hook.result.current.handleSend());
+    expect(hook.result.current.session?.messages.at(-2)?.content).toBe(
+      '> 引用 B\n\n第二个问题',
+    );
+    expect(hook.result.current.draftQuote).toBeUndefined();
+    expect(hook.result.current.keepAlive).toBe(false);
+  });
+
+  it('切页后仍按发送时的标签和地址读取页面，回答写回原会话', async () => {
+    const source = { tabId: 7, url: 'https://example.com/a', title: '网页 A' };
+    const hook = renderHook(
+      ({ active, pageTarget }) =>
+        useChatController({ nonce: 0, onTitleChange: vi.fn(), active, pageTarget }),
+      { initialProps: { active: true, pageTarget: source } },
+    );
+    await waitFor(() => expect(hook.result.current.chatSettings).toBeDefined());
+    const settings = deferred<typeof DEFAULT_SETTINGS>();
+    mocks.getSettings.mockReturnValueOnce(settings.promise);
+    mocks.extractPage.mockResolvedValueOnce({ ...source, mainText: '正文 A' });
+    mocks.saveChat.mockResolvedValue(undefined);
+    mocks.streamChat.mockResolvedValueOnce({ content: '回答 A' });
+
+    act(() => hook.result.current.setInput('问题 A'));
+    let sending!: Promise<void>;
+    act(() => {
+      sending = hook.result.current.handleSend();
+    });
+    hook.rerender({ active: false, pageTarget: { ...source, tabId: 9 } });
+    expect(hook.result.current.keepAlive).toBe(true);
+    settings.resolve(DEFAULT_SETTINGS);
+    await act(async () => sending);
+
+    expect(mocks.extractPage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        expectedUrl: source.url,
+      }),
+      source.tabId,
+    );
+    expect(hook.result.current.session?.page?.url).toBe(source.url);
+    expect(hook.result.current.session?.messages.at(-1)?.content).toBe('回答 A');
+    expect(hook.result.current.keepAlive).toBe(false);
+  });
+
+  it('保留已恢复会话的草稿，隐藏期间丢弃已取消的选取结果', async () => {
+    const pendingPick = deferred<{ text: string; hasVisual: boolean }>();
+    mocks.pickPageElement.mockReturnValueOnce(pendingPick.promise);
+    const hook = renderHook(
+      ({ active, nonce }) =>
+        useChatController({
+          initialSession: session,
+          command: { kind: 'open', sessionId: session.id, session },
+          nonce,
+          active,
+          onTitleChange: vi.fn(),
+        }),
+      { initialProps: { active: true, nonce: 0 } },
+    );
+    await waitFor(() => expect(hook.result.current.chatSettings).toBeDefined());
+
+    act(() => hook.result.current.setInput('待发问题'));
+    let picking!: Promise<void>;
+    act(() => {
+      picking = hook.result.current.handlePick();
+    });
+    hook.rerender({ active: false, nonce: 0 });
+    expect(hook.result.current.picking).toBe(false);
+    expect(mocks.pickPageElement.mock.calls[0]?.[2]?.aborted).toBe(true);
+    pendingPick.resolve({ text: '过期选区', hasVisual: false });
+    await act(async () => picking);
+    expect(hook.result.current.picked).toBeUndefined();
+    expect(hook.result.current.error).toBeUndefined();
+    expect(hook.result.current.keepAlive).toBe(true);
+
+    await act(async () => hook.rerender({ active: true, nonce: 1 }));
+    expect(hook.result.current.session?.id).toBe(session.id);
+    expect(hook.result.current.input).toBe('待发问题');
+    expect(mocks.getChat).not.toHaveBeenCalled();
+  });
+
   it('选取进行中切换会话会立即释放 loading，旧结果不回写', async () => {
     const pendingPick = deferred<undefined>();
     mocks.pickPageElement.mockReturnValue(pendingPick.promise);

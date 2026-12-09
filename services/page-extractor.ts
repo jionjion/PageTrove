@@ -9,6 +9,8 @@ import { isUnsupportedUrl } from '@/services/url-utils';
 export interface ExtractOptions {
   maxContentLength: number;
   includeSelectedText: boolean;
+  /** 关联已有网页时，采集前校验其地址，防止标签页已跳转。 */
+  expectedUrl?: string;
 }
 
 /** Readability 结果短于该长度时视为提取失败（可能只抓到片段） */
@@ -191,6 +193,9 @@ export async function extractPage(
   }
 
   const expected = toExpectedTab(tab);
+  if (options.expectedUrl !== undefined && expected.url !== options.expectedUrl) {
+    throw pageChangedError();
+  }
   await assertExpectedTab(expected);
 
   let results: { result?: unknown }[];

@@ -833,7 +833,7 @@ export async function importBackup(
   const db = await openPageTroveDatabase();
   try {
     const tx = db.transaction(
-      ['clips', 'clipEntries', 'chats', 'chatEntries'],
+      ['clips', 'clipEntries', 'chats', 'chatEntries', 'pageChatSelections'],
       'readwrite',
     );
     const clipsStore = tx.objectStore('clips');
@@ -863,6 +863,7 @@ export async function importBackup(
           clipEntriesStore.clear(),
           chatsStore.clear(),
           chatEntriesStore.clear(),
+          tx.objectStore('pageChatSelections').clear(),
         ]);
       }
       for (const clip of plan.clips) {

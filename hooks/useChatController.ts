@@ -1,7 +1,8 @@
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
 import type { ChatScope, ChatSession, CitationRef } from '@/types/chat';
 import type { QuoteChatIntent } from '@/types/chat-intent';
+import type { PageTarget } from '@/types/page-snapshot';
 import type { ToolApprovalDecision, ToolApprovalRequest } from '@/types/mcp-tool';
 import {
   getChat,
@@ -13,12 +14,12 @@ import { getClip } from '@/services/clip-store';
 import {
   buildQuotePageContext,
   buildUserMessageContent,
+  captureChatPage,
   resolveChatContext,
   scopeTitle,
 } from '@/services/chat-context';
-import { type ChatContext, type ChatToolActivity } from '@/services/ai/provider';
+import type { ChatToolActivity } from '@/services/ai/provider';
 import { streamChat } from '@/services/ai/chat-orchestrator';
-import { extractPage } from '@/services/page-extractor';
 import { pickPageElement } from '@/services/element-picker';
 import { type CapturedImage, captureSelectedRegion } from '@/services/screenshot-capture';
 import { getSettings, saveSettings } from '@/services/settings-store';
@@ -47,10 +48,18 @@ export interface ModelOptionGroup {
 export type ChatCommand =
   | { kind: 'new'; clipId?: string; quote?: QuoteChatIntent }
   | { kind: 'new-scope'; scope: ChatScope }
-  | { kind: 'open'; sessionId: string };
+  | { kind: 'open'; sessionId: string; session?: ChatSession };
+
+/** 普通网页对话所属的标签页与展示标题。 */
+export interface ChatPageTarget extends PageTarget {
+  title: string;
+}
 
 interface Options {
   command?: ChatCommand;
+  pageTarget?: ChatPageTarget;
+  initialSession?: ChatSession;
+  active?: boolean;
   /** nonce 变化时执行 command。 */
   nonce: number;
   /** 会话上下文标题变化时通知父组件（显示在 App 头部）。 */
@@ -77,14 +86,22 @@ function isWriteConflict(error: unknown): error is AppError {
 }
 
 /** 聊天会话的全部状态与动作;ChatView 只负责组合渲染。 */
-export function useChatController({ command, nonce, onTitleChange }: Options) {
-  const [session, setSession] = useState<ChatSession>();
+export function useChatController({
+  command,
+  nonce,
+  onTitleChange,
+  pageTarget,
+  initialSession,
+  active = true,
+}: Options) {
+  const [session, setSession] = useState<ChatSession | undefined>(initialSession);
   /** 新会话尚未发送第一条消息时的目标收藏 id。 */
   const [draftClipId, setDraftClipId] = useState<string>();
   /** 新会话尚未发送第一条消息时的多来源范围。 */
   const [draftScope, setDraftScope] = useState<ChatScope>();
   /** 右键引用草稿；随第一条消息发送后清除。 */
   const [draftQuote, setDraftQuote] = useState<QuoteChatIntent>();
+  const [appliedQuoteNonce, setAppliedQuoteNonce] = useState(0);
   /** 多来源部分来源不可用时的提示（如收藏已删除）。 */
   const [scopeNotice, setScopeNotice] = useState<string>();
 
@@ -219,15 +236,29 @@ export function useChatController({ command, nonce, onTitleChange }: Options) {
 
   // 侧边栏保持键盘焦点时，页面注入脚本的 keydown 监听收不到 Esc；
   // 在侧边栏捕获 Esc，终止进行中的选取/框选并移除页面遮罩。
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (!active) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       pickControllerRef.current?.abort(cancelled('用户已取消'));
       captureControllerRef.current?.abort(cancelled('用户已取消'));
     };
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, []);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      // 隐藏面板或同一地址切换标签时结束交互式选取，保留草稿与回答。
+      if (pickControllerRef.current) {
+        pickControllerRef.current.abort(cancelled('网页已切换'));
+        pickControllerRef.current = undefined;
+        setPicking(false);
+      }
+      if (captureControllerRef.current) {
+        captureControllerRef.current.abort(cancelled('网页已切换'));
+        captureControllerRef.current = undefined;
+        setCapturing(false);
+      }
+    };
+  }, [active, pageTarget?.tabId, pageTarget?.url]);
 
   const capabilities = chatSettings
     ? getModelCapabilities(chatSettings)
@@ -286,12 +317,12 @@ export function useChatController({ command, nonce, onTitleChange }: Options) {
   };
 
   useEffect(() => {
-    followLatest();
-  }, [session?.messages.length, streaming, toolActivities, followLatest]);
+    if (active) followLatest();
+  }, [active, session?.messages.length, streaming, toolActivities, followLatest]);
 
   useEffect(() => {
-    resumeLatest('auto');
-  }, [session?.id, resumeLatest]);
+    if (active) resumeLatest('auto');
+  }, [active, session?.id, resumeLatest]);
 
   const beginRun = (): ActiveRun => {
     activeRunRef.current?.controller.abort(cancelled('请求已被新操作替代'));
@@ -441,7 +472,7 @@ export function useChatController({ command, nonce, onTitleChange }: Options) {
     } else if (quote) {
       onTitleChange(quote.title || '当前网页');
     } else {
-      onTitleChange('当前网页');
+      onTitleChange(pageTarget?.title || '当前网页');
     }
   };
 
@@ -451,10 +482,11 @@ export function useChatController({ command, nonce, onTitleChange }: Options) {
     onTitleChange(scopeTitle(scope));
   };
 
-  const openSession = async (id: string) => {
+  const openSession = async (id: string, existing?: ChatSession) => {
+    if (id === session?.id) return;
     const commandId = resetState();
     try {
-      const loaded = await getChat(id);
+      const loaded = existing ?? (await getChat(id));
       if (!loaded || commandIdRef.current !== commandId) return;
       setSession(loaded);
       if (loaded.scope) {
@@ -489,20 +521,26 @@ export function useChatController({ command, nonce, onTitleChange }: Options) {
 
   useEffect(() => {
     if (nonce > 0 && command) {
+      let current = true;
       // 微任务中处理指令，避免在 effect 体内同步 setState 触发级联渲染
       queueMicrotask(() => {
+        if (!current) return;
         if (command.kind === 'new') {
           if (command.quote) {
             applyQuoteIntent(command.quote);
+            setAppliedQuoteNonce(nonce);
           } else {
             void startNewSession(command.clipId);
           }
         } else if (command.kind === 'new-scope') {
           startScopeSession(command.scope);
         } else {
-          void openSession(command.sessionId);
+          void openSession(command.sessionId, command.session);
         }
       });
+      return () => {
+        current = false;
+      };
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nonce]);
@@ -635,60 +673,28 @@ export function useChatController({ command, nonce, onTitleChange }: Options) {
       }
       const now = new Date().toISOString();
 
-      let current = session;
-      if (!current) {
-        let page: ChatContext | undefined;
-        if (!draftClipId && !draftScope) {
-          if (quote) {
-            const quoteResult = await buildQuotePageContext(quote, settings);
-            assertCurrentRun(run);
-            if (quoteResult.notice) setScopeNotice(quoteResult.notice);
-            page = quoteResult.context;
-            onTitleChange(page.title);
-          } else {
-            const snapshot = await extractPage({
-              maxContentLength: settings.maxContentLength,
-              includeSelectedText: settings.includeSelectedText,
-            });
-            assertCurrentRun(run);
-            page = {
-              title: snapshot.title,
-              url: snapshot.url,
-              content: [snapshot.description, snapshot.selectedText, snapshot.mainText]
-                .filter(Boolean)
-                .join('\n'),
-            };
-            onTitleChange(snapshot.title);
-          }
-        }
-        current = {
-          id: crypto.randomUUID(),
-          clipId: draftClipId,
-          page,
-          scope: draftScope,
-          title: question.slice(0, 30),
-          messages: [],
-          createdAt: now,
-          updatedAt: now,
-        };
-      } else if (refreshPage && current.page && !current.clipId && !current.scope) {
-        // 用户要求重新读取当前页面：固化的上下文替换为最新快照并随本轮落盘。
-        const snapshot = await extractPage({
-          maxContentLength: settings.maxContentLength,
-          includeSelectedText: settings.includeSelectedText,
-        });
+      let current: ChatSession = session ?? {
+        id: crypto.randomUUID(),
+        clipId: draftClipId,
+        scope: draftScope,
+        title: question.slice(0, 30),
+        messages: [],
+        createdAt: now,
+        updatedAt: now,
+      };
+      if (
+        !current.clipId &&
+        !current.scope &&
+        (!session || (refreshPage && current.page))
+      ) {
+        const result =
+          !session && quote
+            ? await buildQuotePageContext(quote, settings)
+            : await captureChatPage(settings, pageTarget);
         assertCurrentRun(run);
-        current = {
-          ...current,
-          page: {
-            title: snapshot.title,
-            url: snapshot.url,
-            content: [snapshot.description, snapshot.selectedText, snapshot.mainText]
-              .filter(Boolean)
-              .join('\n'),
-          },
-        };
-        onTitleChange(snapshot.title);
+        if (result.notice) setScopeNotice(result.notice);
+        current = { ...current, page: result.context };
+        onTitleChange(result.context.title);
       }
       const withUser: ChatSession = {
         ...current,
@@ -708,7 +714,8 @@ export function useChatController({ command, nonce, onTitleChange }: Options) {
       userSaved = true;
       if (activeRunRef.current?.id === run.id) {
         setSession(withUser);
-        setDraftQuote(undefined);
+        // 保存过程中可能收到下一轮的新引用，仅消费随本条消息发送的那一份。
+        setDraftQuote((pending) => (pending?.id === quote?.id ? undefined : pending));
       }
       assertCurrentRun(run);
 
@@ -926,32 +933,39 @@ export function useChatController({ command, nonce, onTitleChange }: Options) {
   };
 
   const handlePick = async () => {
-    if (picking || capturing || busy) return;
+    if (!active || picking || capturing || busy) return;
     const commandId = commandIdRef.current;
     const controller = new AbortController();
     pickControllerRef.current = controller;
     setError(undefined);
     setPicking(true);
     try {
-      const result = await pickPageElement(3_000, capabilities.vision, controller.signal);
-      if (!result || commandIdRef.current !== commandId) return;
+      const result = await pickPageElement(
+        3_000,
+        capabilities.vision,
+        controller.signal,
+        pageTarget,
+      );
+      if (!result || controller.signal.aborted || commandIdRef.current !== commandId)
+        return;
       if (result.text) setPicked(result.text);
       if (result.image) setAttachment(result.image);
       if (!result.text && result.hasVisual && !capabilities.vision) {
         setError('选中内容只有图片，请先在设置中为当前模型启用图片输入');
       }
     } catch (caught) {
-      if (commandIdRef.current === commandId) setError(toErrorMessage(caught));
+      if (!controller.signal.aborted && commandIdRef.current === commandId)
+        setError(toErrorMessage(caught));
     } finally {
       if (pickControllerRef.current === controller) {
         pickControllerRef.current = undefined;
+        setPicking(false);
       }
-      if (commandIdRef.current === commandId) setPicking(false);
     }
   };
 
   const handleCapture = async () => {
-    if (capturing || picking || busy) return;
+    if (!active || capturing || picking || busy) return;
     const commandId = commandIdRef.current;
     if (!capabilities.vision) {
       setError('当前模型未启用图片输入，请先前往设置开启');
@@ -962,15 +976,17 @@ export function useChatController({ command, nonce, onTitleChange }: Options) {
     setError(undefined);
     setCapturing(true);
     try {
-      const image = await captureSelectedRegion(controller.signal);
-      if (image && commandIdRef.current === commandId) setAttachment(image);
+      const image = await captureSelectedRegion(controller.signal, pageTarget);
+      if (image && !controller.signal.aborted && commandIdRef.current === commandId)
+        setAttachment(image);
     } catch (caught) {
-      if (commandIdRef.current === commandId) setError(toErrorMessage(caught));
+      if (!controller.signal.aborted && commandIdRef.current === commandId)
+        setError(toErrorMessage(caught));
     } finally {
       if (captureControllerRef.current === controller) {
         captureControllerRef.current = undefined;
+        setCapturing(false);
       }
-      if (commandIdRef.current === commandId) setCapturing(false);
     }
   };
 
@@ -995,6 +1011,18 @@ export function useChatController({ command, nonce, onTitleChange }: Options) {
 
   return {
     // 渲染数据
+    keepAlive: Boolean(
+      busy ||
+      input ||
+      picked ||
+      attachment ||
+      draftQuote ||
+      (command?.kind === 'new' && command.quote && appliedQuoteNonce !== nonce) ||
+      refreshPagePending ||
+      error ||
+      scopeNotice ||
+      Object.keys(ratings).length,
+    ),
     session,
     activeScope,
     legacyRefs,

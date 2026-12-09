@@ -4,7 +4,7 @@ import type { ChatIndexEntry, ChatSession } from '@/types/chat';
 import { AppError } from '@/utils/errors';
 
 export const DB_NAME = 'pagetrove';
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 
 interface MetaRecord {
   key: string;
@@ -32,6 +32,13 @@ export interface PageTroveDatabase extends DBSchema {
   chats: {
     key: string;
     value: ChatSession;
+    indexes: {
+      pageUpdatedAt: [string, string];
+    };
+  };
+  pageChatSelections: {
+    key: string;
+    value: string;
   };
   chatEntries: {
     key: string;
@@ -73,9 +80,9 @@ async function initMeta(db: PageTroveDB): Promise<void> {
   const tx = db.transaction('meta', 'readwrite');
   const existing = await tx.store.get('createdAt');
   if (!existing) {
-    await tx.store.put({ key: 'schema', value: DB_VERSION, updatedAt: now });
     await tx.store.put({ key: 'createdAt', value: now, updatedAt: now });
   }
+  await tx.store.put({ key: 'schema', value: DB_VERSION, updatedAt: now });
   await tx.store.put({ key: 'lastOpenedAt', value: now, updatedAt: now });
   await tx.done;
 }
@@ -119,6 +126,13 @@ export function openPageTroveDatabase(): Promise<PageTroveDB> {
               }
             };
             void backfillReadAt('clips').then(() => backfillReadAt('clipEntries'));
+          }
+          if (oldVersion < 3) {
+            // 切页时按网页读最新会话。索引直接覆盖已有快照，升级中断会整体回滚，下次打开重试。
+            transaction
+              .objectStore('chats')
+              .createIndex('pageUpdatedAt', ['page.url', 'updatedAt']);
+            database.createObjectStore('pageChatSelections');
           }
         },
         blocked() {

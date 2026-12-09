@@ -103,6 +103,53 @@ export async function getChat(id: string): Promise<ChatSession | undefined> {
   }
 }
 
+/** 普通网页会话用于自动恢复的地址；收藏与探究独立于当前标签页。 */
+export function pageChatUrl(chat: ChatSession | undefined): string | undefined {
+  return chat && !chat.scope && !chat.clipId ? chat.page?.url : undefined;
+}
+
+/** 恢复该网页上次选中的普通对话，旧数据或已删除的选择回退到最近更新的一段。 */
+export async function getLastPageChat(url: string): Promise<ChatSession | undefined> {
+  if (!url) return undefined;
+  const db = await openPageTroveDatabase();
+  try {
+    const tx = db.transaction(['pageChatSelections', 'chats']);
+    const chats = tx.objectStore('chats');
+    const selectedId = await tx.objectStore('pageChatSelections').get(url);
+    if (typeof selectedId === 'string') {
+      const selected = await chats.get(selectedId);
+      if (pageChatUrl(selected) === url) return selected;
+    }
+
+    // IndexedDB 的数组键排在字符串之后，覆盖该 URL 下所有时间字符串。
+    const range = IDBKeyRange.bound([url], [url, []]);
+    let cursor = await chats.index('pageUpdatedAt').openCursor(range, 'prev');
+    while (cursor) {
+      if (pageChatUrl(cursor.value) === url) return cursor.value;
+      cursor = await cursor.continue();
+    }
+    return undefined;
+  } catch (error) {
+    throw mapDatabaseError(error);
+  }
+}
+
+/** 显式打开历史网页对话时记住选择，不改变历史排序或消息的并发令牌。 */
+export async function rememberPageChat(url: string, sessionId: string): Promise<void> {
+  if (!url) return;
+  const db = await openPageTroveDatabase();
+  try {
+    const tx = db.transaction(['pageChatSelections', 'chats'], 'readwrite');
+    const session = await tx.objectStore('chats').get(sessionId);
+    if (pageChatUrl(session) === url) {
+      await tx.objectStore('pageChatSelections').put(sessionId, url);
+    }
+    await tx.done;
+  } catch (error) {
+    throw mapDatabaseError(error);
+  }
+}
+
 /** 新建或更新会话；详情与轻量索引在同一事务中写入。 */
 export async function saveChat(
   session: ChatSession,
@@ -111,7 +158,7 @@ export async function saveChat(
 ): Promise<void> {
   const db = await openPageTroveDatabase();
   signal?.throwIfAborted();
-  const tx = db.transaction(['chats', 'chatEntries'], 'readwrite');
+  const tx = db.transaction(['chats', 'chatEntries', 'pageChatSelections'], 'readwrite');
   const onAbort = () => {
     try {
       tx.abort();
@@ -141,6 +188,16 @@ export async function saveChat(
     signal?.throwIfAborted();
     await tx.objectStore('chats').put(sessionToStore);
     await tx.objectStore('chatEntries').put(buildChatIndexEntry(sessionToStore));
+    // 新网页会话成为该页的当前选择；后台到达的消息仍写入原会话，不改用户选择。
+    const url = pageChatUrl(sessionToStore);
+    const previousUrl = pageChatUrl(existing);
+    if (url !== previousUrl) {
+      const selections = tx.objectStore('pageChatSelections');
+      if (previousUrl && (await selections.get(previousUrl)) === session.id) {
+        await selections.delete(previousUrl);
+      }
+      if (url) await selections.put(session.id, url);
+    }
     await tx.done;
   } catch (error) {
     if (signal?.aborted) {
@@ -288,7 +345,10 @@ export async function renameChat(id: string, rawTitle: string): Promise<void> {
 export async function removeChat(id: string): Promise<void> {
   const db = await openPageTroveDatabase();
   try {
-    const tx = db.transaction(['chats', 'chatEntries'], 'readwrite');
+    const tx = db.transaction(
+      ['chats', 'chatEntries', 'pageChatSelections'],
+      'readwrite',
+    );
     const existing = await tx.objectStore('chats').get(id);
     if (existing?.toolExecutions?.some((item) => isActiveToolExecutionClaim(item))) {
       tx.abort();
@@ -300,6 +360,9 @@ export async function removeChat(id: string): Promise<void> {
     }
     await tx.objectStore('chats').delete(id);
     await tx.objectStore('chatEntries').delete(id);
+    const url = pageChatUrl(existing);
+    const selections = tx.objectStore('pageChatSelections');
+    if (url && (await selections.get(url)) === id) await selections.delete(url);
     await tx.done;
   } catch (error) {
     if (error instanceof AppError) throw error;

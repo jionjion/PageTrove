@@ -233,14 +233,16 @@ function WelcomeArt() {
 /** 空会话占位:scope 会话展示快捷问题,普通会话展示品牌提示。 */
 export function ChatEmptyState({
   hasScope,
+  staticWelcome,
   onPreset,
 }: {
   hasScope: boolean;
+  staticWelcome: boolean;
   onPreset: (text: string) => void;
 }) {
   const presets = hasScope ? SCOPE_PRESETS : PAGE_PRESETS;
   return (
-    <div className="chat-welcome">
+    <div className="chat-welcome" data-static={staticWelcome || undefined}>
       <div className="chat-welcome-hero" aria-hidden="true">
         <WelcomeArt />
       </div>

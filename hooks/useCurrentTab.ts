@@ -43,25 +43,37 @@ export function useCurrentTab(): CurrentTabInfo {
   const [info, setInfo] = useState<CurrentTabInfo>(EMPTY);
 
   useEffect(() => {
-    let disposed = false;
+    let latestQuery = 0;
+    let windowId: number | undefined;
 
     const refresh = async () => {
-      const [tab] = await browser.tabs.query({
-        active: true,
-        currentWindow: true,
-      });
-      if (!disposed) setInfo(toInfo(tab));
+      const queryId = ++latestQuery;
+      try {
+        const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+        if (queryId !== latestQuery) return;
+        if (tab) windowId = tab.windowId;
+        setInfo(toInfo(tab));
+      } catch {
+        if (queryId === latestQuery) setInfo(EMPTY);
+      }
     };
 
     void refresh();
 
-    const onActivated = () => void refresh();
+    const isPanelWindow = (id: number) => windowId === undefined || id === windowId;
+    const onActivated = (info: Browser.tabs.OnActivatedInfo) => {
+      if (isPanelWindow(info.windowId)) void refresh();
+    };
     const onUpdated = (
       _tabId: number,
       changeInfo: Browser.tabs.OnUpdatedInfo,
       tab: Browser.tabs.Tab,
     ) => {
-      if (tab.active && (changeInfo.url || changeInfo.title || changeInfo.status)) {
+      if (
+        isPanelWindow(tab.windowId) &&
+        tab.active &&
+        (changeInfo.url || changeInfo.title || changeInfo.status)
+      ) {
         void refresh();
       }
     };
@@ -70,7 +82,7 @@ export function useCurrentTab(): CurrentTabInfo {
     browser.tabs.onUpdated.addListener(onUpdated);
 
     return () => {
-      disposed = true;
+      latestQuery++;
       browser.tabs.onActivated.removeListener(onActivated);
       browser.tabs.onUpdated.removeListener(onUpdated);
     };

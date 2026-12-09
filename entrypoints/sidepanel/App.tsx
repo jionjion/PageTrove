@@ -13,7 +13,7 @@ import {
 import { BrandMark } from '@/components/BrandMark';
 import { CurrentPageView } from '@/components/CurrentPageView';
 import { ClipListView } from '@/components/ClipListView';
-import { ChatView } from '@/components/ChatView';
+import { ChatWorkspace } from '@/components/ChatWorkspace';
 import type { ChatCommand } from '@/hooks/useChatController';
 import { ChatHistoryView } from '@/components/ChatHistoryView';
 import { ResearchSetupView } from '@/components/ResearchSetupView';
@@ -42,9 +42,6 @@ type View = 'chat' | 'research' | 'history' | 'current' | 'clips';
 export default function App() {
   const [view, setView] = useState<View>('chat');
   const [chatCommand, setChatCommand] = useState<ChatCommand>();
-  const [chatNonce, setChatNonce] = useState(0);
-  /** 当前会话的上下文标题，显示在头部 */
-  const [chatTitle, setChatTitle] = useState('当前网页');
   /** 已消费过的意图 id，防止重复下发 */
   const consumedIntentIds = useRef(new Set<string>());
   /** storage 变化可能密集到达；同一侧边栏只允许一个 drain 循环。 */
@@ -59,7 +56,6 @@ export default function App() {
 
   const dispatchChat = (command: ChatCommand) => {
     setChatCommand(command);
-    setChatNonce((n) => n + 1);
     setView('chat');
   };
 
@@ -224,13 +220,7 @@ export default function App() {
       </header>
 
       {/* 各视图保持挂载以保留状态，仅切换显示 */}
-      <div className="app-body" style={view === 'chat' ? undefined : { display: 'none' }}>
-        <div className="chat-context" title={chatTitle}>
-          <span className="chat-context-label">当前对话</span>
-          <span className="chat-context-title">{chatTitle}</span>
-        </div>
-        <ChatView command={chatCommand} nonce={chatNonce} onTitleChange={setChatTitle} />
-      </div>
+      <ChatWorkspace active={view === 'chat'} tab={tab} command={chatCommand} />
       <div
         className="app-body"
         style={view === 'research' ? undefined : { display: 'none' }}
@@ -246,7 +236,9 @@ export default function App() {
       >
         <ChatHistoryView
           active={view === 'history'}
-          onOpen={(sessionId) => dispatchChat({ kind: 'open', sessionId })}
+          onOpen={(session) =>
+            dispatchChat({ kind: 'open', sessionId: session.id, session })
+          }
           onNew={() => dispatchChat({ kind: 'new' })}
         />
       </div>

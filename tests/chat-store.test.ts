@@ -1,13 +1,20 @@
 ﻿import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
+import { openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fakeBrowser } from 'wxt/testing';
-import { closePageTroveDatabase, openPageTroveDatabase } from '@/services/database';
+import {
+  closePageTroveDatabase,
+  DB_NAME,
+  openPageTroveDatabase,
+} from '@/services/database';
 import {
   countChatMessagesByLocalDay,
   getChat,
   getChatIndex,
+  getLastPageChat,
   recordChatToolExecution,
+  rememberPageChat,
   removeChat,
   renameChat,
   saveChat,
@@ -38,6 +45,69 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await closePageTroveDatabase();
+});
+
+describe('按网页恢复对话', () => {
+  const page = { title: '文章', url: 'https://example.com/?doc=1#/a', content: '正文' };
+  const older = makeChat({ id: 'older', page, updatedAt: '2026-01-01T00:00:00Z' });
+  const newer = makeChat({ id: 'newer', page, updatedAt: '2026-02-01T00:00:00Z' });
+
+  it('优先恢复用户选中的旧会话，其他会话的后台写入不改变选择', async () => {
+    await saveChat(older, null);
+    await saveChat(newer, null);
+    expect(await getLastPageChat(page.url)).toEqual(newer);
+
+    await rememberPageChat(page.url, older.id);
+    await saveChat({ ...newer, updatedAt: '2026-03-01T00:00:00Z' });
+    await closePageTroveDatabase();
+    expect(await getLastPageChat(page.url)).toEqual(older);
+
+    await removeChat(older.id);
+    expect((await getLastPageChat(page.url))?.id).toBe(newer.id);
+    await removeChat(newer.id);
+    expect(await getLastPageChat(page.url)).toBeUndefined();
+    expect(await (await openPageTroveDatabase()).count('pageChatSelections')).toBe(0);
+  });
+
+  it('区分查询和哈希路由，跨页或非普通会话的选择无效，浏览新页不写记录', async () => {
+    const other = makeChat({
+      id: 'other',
+      page: { ...page, url: 'https://example.com/?doc=1#/b' },
+    });
+    await saveChat(older, null);
+    await saveChat(other, null);
+    await saveChat(
+      makeChat({ id: 'research', scope: { mode: 'tabs', sources: [] } }),
+      null,
+    );
+    await rememberPageChat(page.url, 'research');
+    await rememberPageChat(page.url, other.id);
+    expect(await getLastPageChat(page.url)).toEqual(older);
+    expect(await getLastPageChat(other.page?.url ?? '')).toEqual(other);
+    expect(await getLastPageChat('https://example.com/?doc=2#/a')).toBeUndefined();
+    const db = await openPageTroveDatabase();
+    expect(await db.count('chats')).toBe(3);
+    expect(await db.count('pageChatSelections')).toBe(2);
+  });
+
+  it('v2 数据升级后直接按页面快照恢复最近的旧会话', async () => {
+    const legacy = await openDB(DB_NAME, 2, {
+      upgrade(database) {
+        database.createObjectStore('meta', { keyPath: 'key' });
+        database.createObjectStore('chats', { keyPath: 'id' });
+        database
+          .createObjectStore('chatEntries', { keyPath: 'id' })
+          .createIndex('updatedAt', 'updatedAt');
+      },
+    });
+    await legacy.put('chats', newer);
+    await legacy.put('chats', older);
+    legacy.close();
+
+    expect(await getLastPageChat(page.url)).toEqual(newer);
+    await rememberPageChat(page.url, older.id);
+    expect(await getLastPageChat(page.url)).toEqual(older);
+  });
 });
 
 describe('saveChat 乐观并发', () => {

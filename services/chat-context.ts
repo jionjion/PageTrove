@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
 import type { ChatScope } from '@/types/chat';
+import type { PageTarget } from '@/types/page-snapshot';
 import type { QuoteChatIntent } from '@/types/chat-intent';
 import type { ExtensionSettings } from '@/types/settings';
 import type { ChatContext, ResolvedChatSource } from '@/services/ai/provider';
@@ -12,6 +13,30 @@ import { AppError } from '@/utils/errors';
 export interface ResolvedContextResult {
   context: ChatContext;
   notice?: string;
+}
+
+/** 固化提问时的网页快照，含本轮启用的选中文字。 */
+export async function captureChatPage(
+  settings: ExtensionSettings,
+  target?: PageTarget,
+): Promise<ResolvedContextResult> {
+  const snapshot = await extractPage(
+    {
+      maxContentLength: settings.maxContentLength,
+      includeSelectedText: settings.includeSelectedText,
+      expectedUrl: target?.url,
+    },
+    target?.tabId,
+  );
+  return {
+    context: {
+      title: snapshot.title,
+      url: snapshot.url,
+      content: [snapshot.description, snapshot.selectedText, snapshot.mainText]
+        .filter(Boolean)
+        .join('\n'),
+    },
+  };
 }
 
 interface ScopeContextDeps {
@@ -168,6 +193,7 @@ export async function buildQuotePageContext(
       {
         maxContentLength: settings.maxContentLength,
         includeSelectedText: false,
+        expectedUrl: quote.url,
       },
       quote.tabId,
     );

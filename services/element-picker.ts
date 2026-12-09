@@ -1,8 +1,10 @@
 import { browser } from 'wxt/browser';
+import type { PageTarget } from '@/types/page-snapshot';
 import { AppError } from '@/utils/errors';
 import { isUnsupportedUrl } from '@/services/url-utils';
 import {
   captureCurrentTabRegion,
+  getActiveCaptureTarget,
   type CaptureTarget,
   type CapturedImage,
   type ViewportRegion,
@@ -30,19 +32,6 @@ const PAGE_CHANGED_MESSAGE = '页面已发生变化，请重试';
 
 function pageChangedError(): AppError {
   return new AppError('PAGE_EXTRACT_FAILED', PAGE_CHANGED_MESSAGE);
-}
-
-function toCaptureTarget(tab: Browser.tabs.Tab | undefined): CaptureTarget {
-  if (typeof tab?.id !== 'number' || typeof tab.windowId !== 'number' || !tab.url) {
-    throw new AppError('PAGE_EXTRACT_FAILED', '无法获取当前网页');
-  }
-  if (isUnsupportedUrl(tab.url)) {
-    throw new AppError('UNSUPPORTED_PAGE');
-  }
-  if (tab.pendingUrl) {
-    throw pageChangedError();
-  }
-  return { tabId: tab.id, windowId: tab.windowId, url: tab.url };
 }
 
 async function assertExpectedTab(target: CaptureTarget): Promise<void> {
@@ -115,15 +104,10 @@ export async function pickPageElement(
   maxLength: number,
   includeVisual: boolean,
   signal?: AbortSignal,
+  expected?: PageTarget,
 ): Promise<PickedPageElement | null> {
   signal?.throwIfAborted();
-  let tab: Browser.tabs.Tab | undefined;
-  try {
-    [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-  } catch {
-    throw new AppError('PAGE_EXTRACT_FAILED', '无法获取当前网页');
-  }
-  const target = toCaptureTarget(tab);
+  const target = await getActiveCaptureTarget(expected);
   await assertExpectedTab(target);
   signal?.throwIfAborted();
 

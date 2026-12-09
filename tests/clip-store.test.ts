@@ -6,6 +6,7 @@ import {
   closePageTroveDatabase,
   openPageTroveDatabase,
   DB_NAME,
+  DB_VERSION,
 } from '@/services/database';
 import {
   collectFacets,
@@ -243,7 +244,7 @@ describe('v1 → v2 迁移', () => {
     ]);
 
     const db = await openPageTroveDatabase();
-    expect(db.version).toBe(2);
+    expect(db.version).toBe(DB_VERSION);
     expect((await db.get('clips', 'legacy'))?.readAt).toBe(createdAt);
     expect((await db.get('clipEntries', 'legacy'))?.readAt).toBe(createdAt);
     expect((await db.get('clips', 'already-read'))?.readAt).toBe(existingReadAt);

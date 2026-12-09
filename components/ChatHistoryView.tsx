@@ -9,8 +9,15 @@ import {
   PlusOutlined,
 } from '@ant-design/icons';
 import { browser } from 'wxt/browser';
-import type { ChatIndexEntry } from '@/types/chat';
-import { getChat, getChatIndex, removeChat, renameChat } from '@/services/chat-store';
+import type { ChatIndexEntry, ChatSession } from '@/types/chat';
+import {
+  getChat,
+  getChatIndex,
+  pageChatUrl,
+  rememberPageChat,
+  removeChat,
+  renameChat,
+} from '@/services/chat-store';
 import { getClip } from '@/services/clip-store';
 import { downloadChatMarkdown } from '@/services/chat-export';
 import { onDataChanged } from '@/services/data-events';
@@ -22,7 +29,7 @@ interface Props {
   /** 视图是否可见；变为可见时刷新列表 */
   active: boolean;
   /** 点击某条历史对话时打开该会话 */
-  onOpen: (sessionId: string) => void;
+  onOpen: (session: ChatSession) => void;
   /** 空状态下发起新对话 */
   onNew: () => void;
 }
@@ -38,12 +45,34 @@ export function ChatHistoryView({ active, onOpen, onNew }: Props) {
   const committingRef = useRef(false);
   /** Esc 取消后输入框卸载可能触发 blur，用该标记跳过提交。 */
   const cancelledRef = useRef(false);
+  const opening = useRef(0);
 
   const refresh = useCallback(() => getChatIndex().then(setSessions), []);
 
   useEffect(() => {
     if (active) void refresh();
+    return () => {
+      opening.current += 1;
+    };
   }, [active, refresh]);
+
+  const openHistory = async (id: string) => {
+    const request = ++opening.current;
+    try {
+      const session = await getChat(id);
+      if (opening.current !== request) return;
+      if (!session) {
+        setError('对话不存在或已删除');
+        await refresh();
+        return;
+      }
+      const url = pageChatUrl(session);
+      if (url) await rememberPageChat(url, id);
+      if (opening.current === request) onOpen(session);
+    } catch (caught) {
+      if (opening.current === request) setError(toErrorMessage(caught));
+    }
+  };
 
   // 聊天数据变化时，视图可见则刷新列表
   useEffect(() => {
@@ -168,7 +197,7 @@ export function ChatHistoryView({ active, onOpen, onNew }: Props) {
             hoverable
             styles={{ body: { padding: '8px 12px' } }}
             onClick={() => {
-              if (editingId !== s.id) onOpen(s.id);
+              if (editingId !== s.id) void openHistory(s.id);
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

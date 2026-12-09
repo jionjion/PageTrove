@@ -89,6 +89,22 @@ afterEach(() => {
 });
 
 describe('extractPage TOCTOU', () => {
+  it('原标签在提问后跳转时，采集开始前就拒绝注入', async () => {
+    browserMocks.tabsGet.mockResolvedValue(makeTab(CHANGED_URL));
+    await expect(
+      extractPage(
+        {
+          maxContentLength: 1_000,
+          includeSelectedText: false,
+          expectedUrl: PAGE_URL,
+        },
+        7,
+      ),
+    ).rejects.toMatchObject({ message: '页面已发生变化，请重试' });
+    expect(browserMocks.tabsQuery).not.toHaveBeenCalled();
+    expect(browserMocks.executeScript).not.toHaveBeenCalled();
+  });
+
   it('把触发时 tab id/URL 传入页面函数，并在注入前后复核', async () => {
     const tab = makeTab();
     browserMocks.tabsQuery.mockResolvedValue([tab]);
@@ -194,6 +210,20 @@ describe('extractPage TOCTOU', () => {
 });
 
 describe('pickPageElement TOCTOU', () => {
+  it('侧栏显示的网页和实际活动页不匹配时，阻止选区和截图', async () => {
+    const expected = { tabId: 7, url: PAGE_URL };
+    browserMocks.tabsQuery.mockResolvedValue([makeTab(CHANGED_URL)]);
+    await expect(pickPageElement(500, false, undefined, expected)).rejects.toMatchObject({
+      message: '页面已发生变化，请重试',
+    });
+    browserMocks.tabsQuery.mockResolvedValue([makeTab(PAGE_URL, { id: 9 })]);
+    await expect(captureSelectedRegion(undefined, expected)).rejects.toMatchObject({
+      message: '页面已发生变化，请重试',
+    });
+    expect(browserMocks.executeScript).not.toHaveBeenCalled();
+    expect(browserMocks.captureVisibleTab).not.toHaveBeenCalled();
+  });
+
   it('使用固定 URL 选取元素，并在返回后复核 tab', async () => {
     const tab = makeTab();
     browserMocks.tabsQuery.mockResolvedValue([tab]);

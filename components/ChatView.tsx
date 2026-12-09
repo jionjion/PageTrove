@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react';
 import { Alert, Button } from 'antd';
 import { ChatSourceList } from '@/components/ChatSourceList';
 import { PendingContextTray } from '@/components/PendingContextTray';
@@ -10,7 +11,8 @@ import { ToolApprovalCard } from '@/components/chat/ToolApprovalCard';
 import { useChatController } from '@/hooks/useChatController';
 import { modelCapabilityKey } from '@/types/settings';
 
-import type { ChatCommand } from '@/hooks/useChatController';
+import type { ChatCommand, ChatPageTarget } from '@/hooks/useChatController';
+import type { ChatSession } from '@/types/chat';
 
 interface Props {
   command?: ChatCommand;
@@ -18,12 +20,19 @@ interface Props {
   nonce: number;
   /** 会话上下文标题变化时通知父组件（显示在 App 头部）。 */
   onTitleChange: (title: string) => void;
+  initialSession?: ChatSession;
+  pageTarget?: ChatPageTarget;
+  active: boolean;
+  /** 切页读取期间原对话暂时仍可见，网页交互由 active 控制。 */
+  visible: boolean;
+  onKeepAliveChange: (keep: boolean) => void;
 }
 
 /** 聊天视图:状态与动作全部来自 useChatController,此处只负责组合渲染。 */
-export function ChatView({ command, nonce, onTitleChange }: Props) {
+export function ChatView({ onKeepAliveChange, visible, ...options }: Props) {
   const {
     session,
+    keepAlive,
     activeScope,
     legacyRefs,
     scopeNotice,
@@ -67,7 +76,16 @@ export function ChatView({ command, nonce, onTitleChange }: Props) {
     handleModelChange,
     toggleRefreshPage,
     settleToolApproval,
-  } = useChatController({ command, nonce, onTitleChange });
+  } = useChatController(options);
+  // 用户显式新建的空对话也是当前选择；切回来时仍应看到这份草稿。
+  const command = options.command;
+  const keep =
+    keepAlive ||
+    (!session && command?.kind === 'new' && !command.quote && !command.clipId);
+  useLayoutEffect(() => {
+    onKeepAliveChange(keep);
+  }, [keep, onKeepAliveChange]);
+  if (!visible) return null;
   const verbose = chatSettings?.mcpVerboseLog ?? false;
   const messageToolExecutionIds = new Set(
     (session?.messages ?? []).flatMap(
@@ -137,7 +155,11 @@ export function ChatView({ command, nonce, onTitleChange }: Props) {
         />
         {(session?.messages.length ?? 0) === 0 && streaming === undefined && (
           <div className="empty-state empty-state-interactive">
-            <ChatEmptyState hasScope={Boolean(activeScope)} onPreset={setInput} />
+            <ChatEmptyState
+              hasScope={Boolean(activeScope)}
+              staticWelcome={Boolean(options.pageTarget)}
+              onPreset={setInput}
+            />
           </div>
         )}
       </div>

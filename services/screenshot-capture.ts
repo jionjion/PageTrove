@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import type { PageTarget } from '@/types/page-snapshot';
 import { AppError } from '@/utils/errors';
 import { isUnsupportedUrl } from '@/services/url-utils';
 
@@ -48,14 +49,25 @@ function toCaptureTarget(tab: Browser.tabs.Tab | undefined): CaptureTarget {
   return { tabId: tab.id, windowId: tab.windowId, url: tab.url };
 }
 
-async function getActiveTarget(): Promise<CaptureTarget> {
+/** 在框选或截图开始前核对活动标签，避免将遮罩注入切换后的网页。 */
+export async function getActiveCaptureTarget(
+  expected?: PageTarget,
+): Promise<CaptureTarget> {
   let tab: Browser.tabs.Tab | undefined;
   try {
     [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   } catch {
     throw new AppError('PAGE_EXTRACT_FAILED', '无法获取当前网页');
   }
-  return toCaptureTarget(tab);
+  const target = toCaptureTarget(tab);
+  if (
+    expected &&
+    (target.url !== expected.url ||
+      (expected.tabId !== undefined && target.tabId !== expected.tabId))
+  ) {
+    throw pageChangedError();
+  }
+  return target;
 }
 
 async function assertCaptureTarget(target: CaptureTarget): Promise<void> {
@@ -216,9 +228,10 @@ export async function captureCurrentTabRegion(
 /** 让用户在当前页面拖拽选择可见区域，完成后返回裁剪后的临时截图。 */
 export async function captureSelectedRegion(
   signal?: AbortSignal,
+  expected?: PageTarget,
 ): Promise<CapturedImage | null> {
   signal?.throwIfAborted();
-  const target = await getActiveTarget();
+  const target = await getActiveCaptureTarget(expected);
   await assertCaptureTarget(target);
   signal?.throwIfAborted();
   const onAbort = () => {

@@ -209,6 +209,10 @@ body {
   width: 6px;
 }
 
+.app-body[hidden] {
+  display: none;
+}
+
 .app-body::-webkit-scrollbar-track {
   background: transparent;
 }
@@ -631,6 +635,15 @@ body {
 
 .chat-welcome-scan {
   animation: chat-welcome-scan 3.6s ease-in-out 1s infinite;
+}
+
+/* 切换网页时直接展示欢迎内容，快捷问题仍保留悬停和焦点反馈。 */
+.chat-welcome[data-static] * {
+  animation: none;
+}
+
+.chat-welcome[data-static] .chat-welcome-scan {
+  display: none;
 }
 
 @keyframes chat-welcome-rise {
