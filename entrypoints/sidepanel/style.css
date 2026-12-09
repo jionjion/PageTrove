@@ -38,8 +38,22 @@
 body {
   margin: 0;
   background: var(--pt-paper);
-  /* 侧边栏高度恒定 100vh；Tooltip 等浮层重排的瞬时溢出不该触发面板滚动条 */
+}
+
+/* 侧边栏高度恒定 100vh；Tooltip 等浮层重排的瞬时溢出不该触发面板滚动条。
+   本样式表只被侧边栏和设置页引用：含 .options-page 的是设置页，需要正常文档滚动。
+   用 :has() 而非 body/html 上的类名，避免依赖 HTML 属性（dev 产物不会热更新 HTML）。 */
+body:not(:has(.options-page)) {
   overflow: hidden;
+}
+
+/* 设置页保留文档滚动，但隐藏页面滚动条（覆盖下方全局细滚动条样式） */
+html:has(.options-page) {
+  scrollbar-width: none;
+}
+
+html:has(.options-page)::-webkit-scrollbar {
+  display: none;
 }
 
 /* 品牌色选区与全局细滚动条 */
