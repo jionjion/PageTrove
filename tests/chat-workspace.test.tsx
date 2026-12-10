@@ -154,6 +154,122 @@ afterEach(async () => {
 });
 
 describe('侧栏随网页切换对话', () => {
+  it('已回答的旧页面操作按原提问展示执行状态', async () => {
+    const session = history('已回答的网页操作', {
+      page: { ...pageA, content: '原网页' },
+    });
+    session.messages = [
+      { id: 'open-news', role: 'user', content: '打开新闻', createdAt: timestamp },
+      {
+        id: 'news-reply',
+        role: 'assistant',
+        content: '已停止，未能确认页面结果。',
+        createdAt: timestamp,
+      },
+    ];
+    session.toolExecutions = [
+      {
+        id: 'clicked-news',
+        turnId: 'open-news',
+        serverName: '当前网页',
+        toolName: '操作网页',
+        status: 'unknown',
+        phase: 'in-doubt',
+      },
+    ];
+    await chatStore.saveChat(session);
+    showWorkspace();
+    await screen.findByText('已停止，未能确认页面结果。');
+    expect(screen.queryByText(/上一轮工具执行未生成最终回答/)).toBeNull();
+    expect(
+      screen.getByText('1 个工具的执行结果未知').closest('.msg-group.assistant'),
+    ).toBeTruthy();
+  });
+
+  it('同一标签页的查询跳转保留操作会话，切换标签页则停止任务', async () => {
+    const navigate = showWorkspace();
+    const toggle = await screen.findByRole<HTMLButtonElement>('button', {
+      name: '操作网页',
+    });
+    await waitFor(() => expect(toggle.disabled).toBe(false));
+    fireEvent.click(toggle);
+    expect(vi.mocked(extractPage)).not.toHaveBeenCalled();
+    vi.mocked(streamChat).mockImplementationOnce(
+      async (_context, _messages, _settings, _emit, signal) =>
+        new Promise((_resolve, reject) =>
+          signal?.addEventListener('abort', () => reject(signal.reason), { once: true }),
+        ),
+    );
+    await writeDraft('查订单 B002');
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+    await waitFor(() => expect(streamChat).toHaveBeenCalledOnce());
+    const call = vi.mocked(streamChat).mock.calls[0];
+    expect(call[5]?.pageOperations).toBeDefined();
+    expect(extractPage).not.toHaveBeenCalled();
+    navigate({ ...pageA, url: pageA.url + '/result', title: '查询结果' });
+    expect(
+      screen.getByRole('button', { name: '操作网页' }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(call[4]?.aborted).toBe(false);
+    navigate(pageB);
+    await waitFor(() => expect(call[4]?.aborted).toBe(true));
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: '操作网页' }).getAttribute('aria-pressed'),
+      ).toBe('false'),
+    );
+  });
+
+  it('操作网页打开新链接后手动关闭操作开关，仍保留当前对话并围绕新页面继续问答', async () => {
+    const navigatedTab: CurrentTabInfo = {
+      ...pageA,
+      url: 'https://news.example.com/story-1',
+      domain: 'news.example.com',
+      title: '落地新闻正文',
+    };
+    vi.mocked(extractPage).mockImplementation(async ({ expectedUrl }) => ({
+      url: expectedUrl ?? navigatedTab.url,
+      title: navigatedTab.title,
+      domain: navigatedTab.domain,
+      collectedAt: timestamp,
+      mainText: '落地文章的详细段落',
+    }));
+    vi.mocked(streamChat)
+      .mockResolvedValueOnce({
+        content: '已打开并总结该新闻。',
+        elapsedMs: 10,
+        toolCalls: [],
+      })
+      .mockImplementationOnce(async (ctx) => ({
+        content: `基于正文追问：${ctx.content}`,
+        elapsedMs: 10,
+        toolCalls: [],
+      }));
+
+    const navigate = showWorkspace();
+    const toggle = await screen.findByRole<HTMLButtonElement>('button', {
+      name: '操作网页',
+    });
+    await waitFor(() => expect(toggle.disabled).toBe(false));
+    fireEvent.click(toggle);
+
+    await writeDraft('搜索并打开第一条新闻');
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+    navigate(navigatedTab);
+    await screen.findByText('已打开并总结该新闻。');
+
+    // 关闭「操作网页」切回普通对话，会话不应消失
+    fireEvent.click(screen.getByRole('button', { name: '操作网页' }));
+    expect(
+      screen.getByRole('button', { name: '操作网页' }).getAttribute('aria-pressed'),
+    ).toBe('false');
+    expect(screen.getByText('已打开并总结该新闻。')).toBeTruthy();
+
+    await writeDraft('文章里提到的细节是什么？');
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+    await screen.findByText('基于正文追问：落地文章的详细段落');
+  });
+
   it('浏览器内部页显示带插画的提示，切回文章后仍能继续编辑草稿', async () => {
     const navigate = showWorkspace();
     await writeDraft('尚未发出的文章问题');

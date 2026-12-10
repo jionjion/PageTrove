@@ -22,6 +22,8 @@ interface Props {
   onTitleChange: (title: string) => void;
   initialSession?: ChatSession;
   pageTarget?: ChatPageTarget;
+  operationEnabled?: boolean;
+  onOperationChange?: (enabled: boolean) => void;
   active: boolean;
   /** 切页读取期间原对话暂时仍可见，网页交互由 active 控制。 */
   visible: boolean;
@@ -75,6 +77,9 @@ export function ChatView({ onKeepAliveChange, visible, ...options }: Props) {
     handleRate,
     handleModelChange,
     toggleRefreshPage,
+    operationStatus,
+    canOperate,
+    resumeOperation,
     settleToolApproval,
   } = useChatController(options);
   // 用户显式新建的空对话也是当前选择；切回来时仍应看到这份草稿。
@@ -92,6 +97,18 @@ export function ChatView({ onKeepAliveChange, visible, ...options }: Props) {
       (message) => message.toolCalls?.map((call) => call.id) ?? [],
     ),
   );
+  const displayMessages = (session?.messages ?? []).map((message, index, messages) => {
+    const question = messages[index - 1];
+    if (message.role !== 'assistant' || question?.role !== 'user' || !question.id)
+      return message;
+    // 旧版的网页操作只写执行日志；把它归还给原回答，同时保留每条操作的实际状态。
+    const journal = session?.toolExecutions?.filter(
+      (call) => call.turnId === question.id && !messageToolExecutionIds.has(call.id),
+    );
+    if (!journal?.length) return message;
+    for (const call of journal) messageToolExecutionIds.add(call.id);
+    return { ...message, toolCalls: [...(message.toolCalls ?? []), ...journal] };
+  });
   const lastMessage = session?.messages.at(-1);
   // 进行中的轮次，assistant 消息尚未落盘，其工具执行尚未被任何 message.toolCalls 认领；
   // 此时它们不应被误判为上一轮遗留的 orphan，否则会在每次调用工具时弹出错误告警。
@@ -111,7 +128,7 @@ export function ChatView({ onKeepAliveChange, visible, ...options }: Props) {
   return (
     <div className="chat-session">
       <div ref={messagesRef} className="chat-messages" onScroll={handleMessagesScroll}>
-        {(session?.messages ?? []).map((message, index) => (
+        {displayMessages.map((message, index) => (
           <ChatMessageItem
             key={message.id ?? index}
             message={message}
@@ -215,6 +232,11 @@ export function ChatView({ onKeepAliveChange, visible, ...options }: Props) {
         picking={picking}
         capturing={capturing}
         visionEnabled={capabilities.vision}
+        canOperate={canOperate}
+        operationEnabled={options.operationEnabled}
+        operationStatus={operationStatus}
+        onResume={resumeOperation}
+        onToggleOperation={() => options.onOperationChange?.(!options.operationEnabled)}
         model={
           chatSettings?.model
             ? modelCapabilityKey(chatSettings.provider, chatSettings.model)

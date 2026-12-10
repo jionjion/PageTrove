@@ -49,6 +49,14 @@ export class AppError extends Error {
   }
 }
 
+/** 目标在输入、点击或导航发出前已变化，执行器可明确证明该动作未发送。 */
+export class PageTargetChangedBeforeAction extends AppError {
+  constructor(message = '目标控件已变化或被遮挡，请重新查看网页。') {
+    super('PAGE_EXTRACT_FAILED', message);
+    this.name = 'PageTargetChangedBeforeAction';
+  }
+}
+
 export function toErrorMessage(error: unknown): string {
   if (error instanceof AppError) {
     return error.message;

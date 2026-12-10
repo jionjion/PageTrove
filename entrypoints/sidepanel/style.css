@@ -1151,6 +1151,22 @@ html:has(.options-page)::-webkit-scrollbar {
   margin-left: auto;
 }
 
+.chat-operation-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-inline-start: 2px solid var(--pt-primary);
+  background: var(--pt-teal-1);
+  color: var(--pt-primary-deep);
+  font-size: 12px;
+}
+
+.chat-operation-status span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
 .chat-input-actions .ant-btn:focus-visible {
   outline: 2px solid #0d9488;
   outline-offset: 2px;

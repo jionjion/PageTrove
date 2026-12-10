@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <title>拾页订单测试</title>
+  <main>
+    <h1>订单查询</h1>
+    <label
+      >收货城市
+      <select id="city">
+        <option>上海</option>
+        <option value="3301">杭州</option>
+      </select>
+    </label>
+    <button
+      id="region"
+      role="combobox"
+      aria-label="所在地区"
+      aria-controls="cities"
+      aria-expanded="false"
+    >
+      上海
+    </button>
+    <div role="listbox" id="cities" aria-label="可选城市" hidden>
+      <div role="option">杭州</div>
+      <div role="option">宁波</div>
+    </div>
+    <label>订单编号 <input id="order" value="A001" /></label
+    ><button id="search">查询</button>
+    <label>备注 <input id="note" value="保留原备注" /></label>
+    <table aria-label="订单结果">
+      <thead>
+        <tr>
+          <th>订单号</th>
+          <th>状态</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td colspan="2">暂无数据</td>
+        </tr>
+      </tbody>
+    </table>
+    <button id="verify" hidden>我已完成人工验证</button>
+    <form action="/results">
+      <label>搜索关键词 <input name="q" type="search" /></label>
+      <button>百度一下</button>
+    </form>
+    <script>
+      const region = document.querySelector('#region');
+      const cities = document.querySelector('#cities');
+      region.onclick = () => {
+        cities.hidden = !cities.hidden;
+        region.setAttribute('aria-expanded', String(!cities.hidden));
+      };
+      cities.onclick = (event) => {
+        region.textContent = event.target.textContent;
+        region.setAttribute('aria-expanded', 'false');
+        cities.hidden = true;
+      };
+      const verify = document.querySelector('#verify');
+      const query = document.querySelector('#search');
+      const order = document.querySelector('#order');
+      // 模拟先进入编辑状态、提交时读取组件状态的表单。未被接受的编辑会在重新渲染时还原。
+      let pointer = false;
+      let editing = false;
+      let key = false;
+      let before = false;
+      let draft = order.value;
+      let saved = draft;
+      let changed = false;
+      order.addEventListener('pointerdown', (event) => {
+        pointer = event.isTrusted;
+      });
+      order.addEventListener('click', (event) => {
+        editing = pointer && event.isTrusted && document.activeElement === order;
+        pointer = false;
+      });
+      order.addEventListener('keydown', (event) => {
+        key =
+          event.isTrusted &&
+          !event.ctrlKey &&
+          !event.metaKey &&
+          /^[A-Za-z0-9]$/.test(event.key);
+      });
+      order.addEventListener('beforeinput', (event) => {
+        before = event.isTrusted;
+      });
+      order.addEventListener('input', (event) => {
+        const typing = event.inputType.startsWith('delete') || key;
+        if (editing && before && event.isTrusted && typing) draft = order.value;
+        before = false;
+        key = false;
+        queueMicrotask(() => {
+          order.value = draft;
+        });
+      });
+      order.addEventListener('change', (event) => {
+        changed = event.isTrusted;
+      });
+      order.addEventListener('blur', (event) => {
+        if (changed && event.isTrusted) saved = draft;
+        changed = false;
+        editing = false;
+      });
+      query.dataset.clicks = '0';
+      query.onclick = () => {
+        query.dataset.clicks = String(Number(query.dataset.clicks) + 1);
+        const code = saved;
+        const table = document.querySelector('table');
+        table.setAttribute('aria-busy', 'true');
+        const finish = () => {
+          const next = table.cloneNode(true);
+          next.removeAttribute('aria-busy');
+          next.tBodies[0].replaceChildren();
+          const record = next.tBodies[0].insertRow();
+          if (code === 'EMPTY') {
+            const cell = record.insertCell();
+            cell.colSpan = 2;
+            cell.textContent = '暂无数据';
+          } else {
+            record.insertCell().textContent = code;
+            record.insertCell().textContent = '已发货';
+          }
+          table.replaceWith(next);
+        };
+        if (code === 'VERIFY') {
+          document.title = '安全验证';
+          verify.hidden = false;
+          verify.onclick = () => {
+            document.title = '拾页订单测试';
+            verify.hidden = true;
+            finish();
+          };
+        } else {
+          setTimeout(finish, 850);
+        }
+      };
+    </script>
+  </main>
+</html>

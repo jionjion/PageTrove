@@ -2,12 +2,14 @@ import { Button, Cascader, Input, Tooltip } from 'antd';
 import {
   AimOutlined,
   ArrowDownOutlined,
+  SelectOutlined,
   ReloadOutlined,
   ScissorOutlined,
   SendOutlined,
   StopOutlined,
 } from '@ant-design/icons';
 import type { ModelOptionGroup } from '@/hooks/useChatController';
+import type { PageTaskStatus } from '@/services/page-operation-task';
 
 interface Props {
   input: string;
@@ -15,6 +17,11 @@ interface Props {
   picking: boolean;
   capturing: boolean;
   visionEnabled: boolean;
+  canOperate?: boolean;
+  operationEnabled?: boolean;
+  operationStatus?: PageTaskStatus;
+  onToggleOperation?: () => void;
+  onResume?: () => void;
   /** 当前生效模型的 provider::model 键。 */
   model?: string;
   /** 按供应商分组的两级模型选项。 */
@@ -41,6 +48,11 @@ export function ChatComposer({
   picking,
   capturing,
   visionEnabled,
+  canOperate,
+  operationEnabled,
+  operationStatus,
+  onToggleOperation,
+  onResume,
   model,
   modelOptions,
   awayFromBottom,
@@ -69,13 +81,30 @@ export function ChatComposer({
   return (
     <div className="chat-input">
       <div className="chat-input-card">
+        {operationEnabled && (
+          <div className="chat-operation-status" role="status">
+            <span>{operationStatus?.message ?? '操作网页已开启 · 等待指令'}</span>
+            {operationStatus?.phase === 'paused' && (
+              <>
+                <Button size="small" type="primary" onClick={onResume}>
+                  继续
+                </Button>
+                <Button size="small" onClick={onStop}>
+                  取消
+                </Button>
+              </>
+            )}
+          </div>
+        )}
         <Input.TextArea
           variant="borderless"
           aria-label="输入问题"
           autoSize={{ minRows: 3, maxRows: 8 }}
-          placeholder="输入问题…"
+          placeholder={
+            operationStatus?.phase === 'paused' ? '完成后输入「继续」…' : '输入问题…'
+          }
           value={input}
-          disabled={busy}
+          disabled={busy && operationStatus?.phase !== 'paused'}
           onChange={(event) => onInputChange(event.target.value)}
           onPressEnter={(event) => {
             if (!event.shiftKey) {
@@ -113,6 +142,44 @@ export function ChatComposer({
                 />
               </Tooltip>
             )}
+            <Tooltip title="选取页面元素">
+              <Button
+                size="small"
+                aria-label="选取页面元素"
+                icon={<AimOutlined />}
+                loading={picking}
+                disabled={busy}
+                onClick={onPick}
+              />
+            </Tooltip>
+            <Tooltip title={visionEnabled ? '框选页面截图' : '当前模型未启用图片输入'}>
+              <Button
+                size="small"
+                aria-label="框选页面截图"
+                icon={<ScissorOutlined />}
+                loading={capturing}
+                disabled={busy || !visionEnabled}
+                onClick={onCapture}
+              />
+            </Tooltip>
+            <Tooltip
+              title={
+                canOperate || operationEnabled
+                  ? '操作当前网页'
+                  : '请打开网页并选择支持工具调用的模型'
+              }
+            >
+              <Button
+                size="small"
+                aria-label="操作网页"
+                aria-pressed={Boolean(operationEnabled)}
+                type={operationEnabled ? 'primary' : 'default'}
+                ghost={operationEnabled}
+                icon={<SelectOutlined />}
+                disabled={!operationEnabled && (!canOperate || busy)}
+                onClick={onToggleOperation}
+              />
+            </Tooltip>
             {canRefreshPage && (
               <Tooltip
                 title={
@@ -153,26 +220,6 @@ export function ChatComposer({
                 />
               </Tooltip>
             )}
-            <Tooltip title="选取页面元素">
-              <Button
-                size="small"
-                aria-label="选取页面元素"
-                icon={<AimOutlined />}
-                loading={picking}
-                disabled={busy}
-                onClick={onPick}
-              />
-            </Tooltip>
-            <Tooltip title={visionEnabled ? '框选页面截图' : '当前模型未启用图片输入'}>
-              <Button
-                size="small"
-                aria-label="框选页面截图"
-                icon={<ScissorOutlined />}
-                loading={capturing}
-                disabled={busy || !visionEnabled}
-                onClick={onCapture}
-              />
-            </Tooltip>
           </div>
         </div>
       </div>

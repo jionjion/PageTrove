@@ -39,6 +39,30 @@ export function ChatWorkspace({ active, tab, command }: WorkspaceProps) {
     useState<Extract<ChatCommand, { kind: 'new' }>>();
   const [retained, setRetained] = useState<string[]>([]);
   const [visibleKey, setVisibleKey] = useState<string>();
+  const [operation, setOperation] = useState<{ tabId: number; key: string }>();
+  /** 网页操作在原标签页打开新链接后手动关闭开关时，暂留原会话以便继续围绕新页面提问；下次切页自动解除。 */
+  const [lingeringPage, setLingeringPage] = useState<{
+    tabId: number;
+    url: string;
+    key: string;
+  }>();
+  if (
+    operation &&
+    (!active ||
+      tab.tabId !== operation.tabId ||
+      tab.unsupported ||
+      (command && command !== lastCommand))
+  )
+    setOperation(undefined);
+  if (
+    lingeringPage &&
+    (!active ||
+      tab.tabId !== lingeringPage.tabId ||
+      tab.url !== lingeringPage.url ||
+      tab.unsupported ||
+      (command && command !== lastCommand))
+  )
+    setLingeringPage(undefined);
 
   // 面板由快捷键唤起时，指令有时早于首次标签查询返回。
   const waitingForTab = command?.kind === 'new' && !command.clipId && !tab.url;
@@ -75,7 +99,11 @@ export function ChatWorkspace({ active, tab, command }: WorkspaceProps) {
     });
   }, []);
 
-  const current = selection?.key ?? (tab.unsupported ? '' : tab.url);
+  const current =
+    operation?.key ??
+    lingeringPage?.key ??
+    selection?.key ??
+    (tab.unsupported ? '' : tab.url);
   if (visibleKey && (!active || !current)) setVisibleKey(undefined);
   const quotePage = backgroundQuote?.quote?.url;
   const delivered = useCallback(() => setBackgroundQuote(undefined), []);
@@ -102,6 +130,26 @@ export function ChatWorkspace({ active, tab, command }: WorkspaceProps) {
           tab={tab}
           active={active && current === key}
           visible={active && visibleKey === key}
+          operationEnabled={operation?.key === key}
+          lingeringSameTab={lingeringPage?.key === key}
+          onOperationChange={(enabled) => {
+            if (enabled && tab.tabId !== undefined) {
+              setLingeringPage(undefined);
+              setOperation({ tabId: tab.tabId, key });
+              return;
+            }
+            if (
+              !enabled &&
+              operation?.key === key &&
+              operation.tabId === tab.tabId &&
+              !tab.unsupported &&
+              tab.url &&
+              tab.url !== key
+            ) {
+              setLingeringPage({ tabId: tab.tabId, url: tab.url, key });
+            }
+            setOperation(undefined);
+          }}
           onPresent={setVisibleKey}
           command={
             quotePage === key
@@ -128,6 +176,9 @@ function needsRestore(key: string, command?: ChatCommand): boolean {
 }
 
 interface PaneProps extends WorkspaceProps {
+  operationEnabled: boolean;
+  lingeringSameTab?: boolean;
+  onOperationChange: (enabled: boolean) => void;
   paneKey: string;
   visible: boolean;
   onPresent: (key: string) => void;
@@ -145,6 +196,9 @@ function ChatPane({
   command,
   retain,
   onQuoteDelivered,
+  operationEnabled,
+  lingeringSameTab = false,
+  onOperationChange,
 }: PaneProps) {
   const [action, setAction] = useState({ command, nonce: command ? 1 : 0 });
   const [title, setTitle] = useState('');
@@ -197,8 +251,14 @@ function ChatPane({
     [paneKey, retain],
   );
   const initialSession = restore.status === 'ready' ? restore.session : undefined;
-  const samePage = tab.url === paneKey;
-  const pageTitle = tabTitle || title || initialSession?.page?.title || paneKey;
+  const navigatedInSession = operationEnabled || lingeringSameTab;
+  const samePage = navigatedInSession || tab.url === paneKey;
+  const pageTitle =
+    (navigatedInSession && tab.title) ||
+    tabTitle ||
+    title ||
+    initialSession?.page?.title ||
+    paneKey;
   const heading = paneKey === PINNED ? title || '当前对话' : pageTitle;
   return (
     <div
@@ -237,12 +297,14 @@ function ChatPane({
           onTitleChange={setTitle}
           onKeepAliveChange={onKeepAliveChange}
           initialSession={initialSession}
+          operationEnabled={operationEnabled}
+          onOperationChange={onOperationChange}
           pageTarget={
             paneKey === PINNED
               ? undefined
               : {
                   tabId: samePage ? tab.tabId : undefined,
-                  url: paneKey,
+                  url: navigatedInSession ? tab.url : paneKey,
                   title: pageTitle,
                 }
           }

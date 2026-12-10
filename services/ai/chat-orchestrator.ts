@@ -16,6 +16,7 @@ import type {
   TokenUsage,
 } from '@/services/ai/provider';
 import { buildChatMessages } from '@/services/ai/prompt-builder';
+import { PAGE_OPERATION_TOOLS, PageToolTurn } from '@/services/ai/page-operation-tools';
 import { requestStreamingRound } from '@/services/ai/openai-compatible-provider';
 import {
   assessToolRisk,
@@ -29,8 +30,8 @@ import {
  * provider 只处理请求/流协议;本模块不读取 React 状态或 IndexedDB。
  */
 
-const MAX_TOOL_ROUNDS = 16;
-const MAX_TOOL_CALLS = 40;
+const MAX_TOOL_ROUNDS = 32;
+const MAX_TOOL_CALLS = 64;
 
 function toOpenAITools(tools: ModelMcpTool[]): OpenAITool[] {
   return tools.map((tool) => ({
@@ -127,6 +128,12 @@ export async function streamChat(
 
   try {
     throwIfAborted(controller.signal);
+    if (options.pageOperations && !capabilities.tools) {
+      throw new AppError(
+        'AI_ANALYZE_FAILED',
+        '当前模型未启用工具调用，请切换模型或关闭操作网页',
+      );
+    }
     if (options.imageDataUrl && !capabilities.vision) {
       throw new AppError(
         'AI_ANALYZE_FAILED',
@@ -155,12 +162,25 @@ export async function streamChat(
       }
     }
 
+    const pageTurn = options.pageOperations
+      ? new PageToolTurn(
+          options.pageOperations,
+          options,
+          history.findLast((message) => message.role === 'user')?.content ?? '',
+        )
+      : undefined;
     const messages: OpenAIMessage[] = buildChatMessages(
       ctx,
       history,
       options.imageDataUrl,
+      Boolean(pageTurn),
     );
     const openAITools = toOpenAITools(tools);
+    if (pageTurn) openAITools.push(...PAGE_OPERATION_TOOLS);
+    const pageSnapshots: {
+      message: Extract<OpenAIMessage, { role: 'tool' }>;
+      summary: string;
+    }[] = [];
     const toolMap = new Map(tools.map((tool) => [tool.modelName, tool]));
     const serverMap = new Map(settings.mcpServers.map((server) => [server.id, server]));
     let totalUsage: TokenUsage | undefined;
@@ -170,7 +190,9 @@ export async function streamChat(
       const result = await requestStreamingRound(
         settings,
         messages,
-        openAITools,
+        pageTurn?.allowActions === false
+          ? openAITools.filter((tool) => tool.function.name !== 'perform_actions')
+          : openAITools,
         onDelta,
         controller.signal,
       );
@@ -202,6 +224,53 @@ export async function streamChat(
 
       for (const requested of result.toolCalls) {
         throwIfAborted(controller.signal);
+        if (
+          pageTurn &&
+          PAGE_OPERATION_TOOLS.some(
+            (tool) => tool.function.name === requested.function.name,
+          )
+        ) {
+          // 本地等待及人工接管不占用供应商请求超时。停止按钮仍通过同一 signal 生效。
+          pauseNetworkTimer();
+          try {
+            const reply = await pageTurn.invoke(
+              requested,
+              controller.signal,
+              result.toolCalls.length === 1,
+            );
+            throwIfAborted(controller.signal);
+            const execution = reply.execution;
+            if (execution && !completedCalls.some((call) => call.id === execution.id)) {
+              completedCalls.push(execution);
+              options.onToolActivity?.(execution);
+            }
+            if (reply.final) {
+              return {
+                content: reply.content,
+                usage: totalUsage,
+                elapsedMs: Math.round(performance.now() - startedAt),
+                toolCalls: completedCalls,
+              };
+            }
+            const message = {
+              role: 'tool' as const,
+              tool_call_id: requested.id,
+              content: reply.content,
+            };
+            messages.push(message);
+            if (reply.observationSummary) {
+              // 保留协议配对与执行状态；只有最近两次观察需要携带完整网页。
+              pageSnapshots.push({ message, summary: reply.observationSummary });
+              if (pageSnapshots.length > 2) {
+                const previous = pageSnapshots.shift();
+                if (previous) previous.message.content = previous.summary;
+              }
+            }
+          } finally {
+            if (!controller.signal.aborted) restartNetworkTimer();
+          }
+          continue;
+        }
         const definition = toolMap.get(requested.function.name);
         const activityBase = {
           // 模型的 tool_call id 可能跨轮重复；审计 id 必须全局唯一。

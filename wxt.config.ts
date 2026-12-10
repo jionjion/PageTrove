@@ -3,6 +3,12 @@ import packageJson from './package.json';
 
 export default defineConfig({
   modules: ['@wxt-dev/module-react'],
+  vite: () => ({
+    // 侧栏按需加载执行器。开发服务启动时便准备其依赖，避免首次操作触发 Vite 更换依赖版本。
+    optimizeDeps: {
+      include: ['puppeteer-core/lib/puppeteer/puppeteer-core-browser.js'],
+    },
+  }),
 
   manifest: {
     name: '拾页',
@@ -11,6 +17,7 @@ export default defineConfig({
 
     permissions: [
       'activeTab',
+      'debugger',
       'scripting',
       'storage',
       // unlimitedStorage：豁免 IndexedDB 配额限制与存储驱逐，保障收藏/聊天数据持久。

@@ -17,6 +17,8 @@ export interface ToolRiskAssessment {
 }
 
 export interface ToolApprovalRequest {
+  /** 本地网页操作使用网页控件核验，远端 MCP 使用服务声明。 */
+  source?: 'page';
   requestId: string;
   toolCallId: string;
   serverId: string;

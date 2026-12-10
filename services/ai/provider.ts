@@ -1,5 +1,6 @@
 import type { ChatToolCall } from '@/types/chat';
 import type { ToolApprovalHandler } from '@/types/mcp-tool';
+import type { PageObservation, PagePlan } from '@/types/page-operation';
 
 /* ---------- 领域侧共享类型(UI/编排/提示词共用) ---------- */
 
@@ -31,8 +32,25 @@ export interface ToolExecutionRecordResult {
   execution: ChatToolCall;
 }
 
+/** 本地执行器的实际回读结果；只有 found / empty 表示满足预期条件。 */
+export interface PageOperationResponse {
+  status: 'observed' | 'found' | 'empty' | 'unconfirmed' | 'interrupted';
+  observation?: PageObservation;
+  message?: string;
+  completedActions?: number;
+  /** 仅当本批所有动作都可证明尚未发出时设置。 */
+  actionNotDispatched?: boolean;
+}
+
+/** 由侧边栏将本次任务绑定到用户选中的标签页；暂停和恢复由该端口管理。 */
+export interface ChatPageOperations {
+  observe(signal: AbortSignal): Promise<PageObservation>;
+  perform(plan: PagePlan, signal: AbortSignal): Promise<PageOperationResponse>;
+}
+
 export interface ChatStreamOptions {
   imageDataUrl?: string;
+  pageOperations?: ChatPageOperations;
   onToolActivity?: (activity: ChatToolActivity) => void;
   /**
    * 工具执行审计持久化边界。已授权工具只有在 unknown 记录落盘后才会真正调用。

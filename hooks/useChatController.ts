@@ -18,7 +18,8 @@ import {
   resolveChatContext,
   scopeTitle,
 } from '@/services/chat-context';
-import type { ChatToolActivity } from '@/services/ai/provider';
+import type { ChatPageOperations, ChatToolActivity } from '@/services/ai/provider';
+import { PageOperationTask, type PageTaskStatus } from '@/services/page-operation-task';
 import { streamChat } from '@/services/ai/chat-orchestrator';
 import { pickPageElement } from '@/services/element-picker';
 import { type CapturedImage, captureSelectedRegion } from '@/services/screenshot-capture';
@@ -58,6 +59,7 @@ export interface ChatPageTarget extends PageTarget {
 interface Options {
   command?: ChatCommand;
   pageTarget?: ChatPageTarget;
+  operationEnabled?: boolean;
   initialSession?: ChatSession;
   active?: boolean;
   /** nonce 变化时执行 command。 */
@@ -93,6 +95,7 @@ export function useChatController({
   pageTarget,
   initialSession,
   active = true,
+  operationEnabled = false,
 }: Options) {
   const [session, setSession] = useState<ChatSession | undefined>(initialSession);
   /** 新会话尚未发送第一条消息时的目标收藏 id。 */
@@ -125,6 +128,8 @@ export function useChatController({
   const [copiedIndex, setCopiedIndex] = useState<number>();
   const [ratings, setRatings] = useState<Record<number, 'like' | 'dislike'>>({});
   const activeRunRef = useRef<ActiveRun>();
+  const operationRef = useRef<PageOperationTask>();
+  const [operationStatus, setOperationStatus] = useState<PageTaskStatus>();
   const commandIdRef = useRef(crypto.randomUUID());
   const modelChangeIdRef = useRef(crypto.randomUUID());
   const settingsRefreshIdRef = useRef(0);
@@ -263,6 +268,30 @@ export function useChatController({
   const capabilities = chatSettings
     ? getModelCapabilities(chatSettings)
     : { vision: false, tools: false };
+  const canOperate = Boolean(
+    active &&
+    capabilities.tools &&
+    pageTarget?.tabId !== undefined &&
+    /^https?:\/\//i.test(pageTarget.url) &&
+    !session?.scope &&
+    !draftScope &&
+    !session?.clipId &&
+    !draftClipId,
+  );
+  useLayoutEffect(() => {
+    if (!active || !operationEnabled || !canOperate) return;
+    return () => {
+      if (
+        operationRef.current &&
+        activeRunRef.current &&
+        !activeRunRef.current.controller.signal.aborted
+      ) {
+        if (operationRef.current.attemptedAction)
+          setScopeNotice('网页操作已停止。已发出的操作可能已生效，请核对原网页。');
+        activeRunRef.current.controller.abort(cancelled('网页操作模式已退出'));
+      }
+    };
+  }, [active, operationEnabled, canOperate, pageTarget?.tabId]);
 
   const handleModelChange = (key: string) => {
     const current = chatSettings;
@@ -557,6 +586,7 @@ export function useChatController({
     run: ActiveRun,
     expectedPersisted: ChatWriteVersion,
     imageDataUrl?: string,
+    pageOperations?: ChatPageOperations,
   ) => {
     const resolved = await resolveChatContext(base, question);
     assertCurrentRun(run);
@@ -575,6 +605,7 @@ export function useChatController({
       run.controller.signal,
       {
         imageDataUrl,
+        pageOperations,
         toolTurnId: turnId,
         onToolActivity: (activity) => updateToolActivity(run.id, activity),
         onToolExecution: async (execution) => {
@@ -639,10 +670,46 @@ export function useChatController({
 
   const handleSend = async () => {
     const question = input.trim();
+    if (busy && operationStatus?.phase === 'paused') {
+      if (
+        /^(好了|继续|已验证|已完成验证|验证好了|验证完了|验证过了)([，, ]*继续)?[。！!]?$/u.test(
+          question,
+        )
+      ) {
+        setInput('');
+        operationRef.current?.resume();
+      } else if (question) {
+        setScopeNotice('当前任务已暂停。点击「继续」恢复，或点击「取消」后发送新指令。');
+      }
+      return;
+    }
     if (!question || busy) return;
     resumeLatest('auto');
 
     const run = beginRun();
+    const operation =
+      operationEnabled && canOperate && pageTarget?.tabId !== undefined
+        ? new PageOperationTask(
+            pageTarget.tabId,
+            pageTarget.url,
+            run.controller.signal,
+            (status) => {
+              if (activeRunRef.current?.id === run.id && !run.controller.signal.aborted)
+                setOperationStatus(status);
+            },
+            () => {
+              if (activeRunRef.current?.id === run.id && !run.controller.signal.aborted) {
+                setScopeNotice('与原标签页的连接已断开，网页操作已停止。');
+                run.controller.abort(cancelled('调试连接已断开'));
+              }
+            },
+          )
+        : undefined;
+    operationRef.current = operation;
+    if (operation) {
+      setScopeNotice(undefined);
+      setOperationStatus({ phase: 'working', message: '正在处理网页指令…' });
+    }
     const image = attachment;
     const quote = draftQuote;
     const pickedText = picked;
@@ -665,6 +732,9 @@ export function useChatController({
     try {
       const settings = await getSettings();
       assertCurrentRun(run);
+      if (operationEnabled && (!operation || !getModelCapabilities(settings).tools)) {
+        throw new AppError('AI_ANALYZE_FAILED', '操作网页需要支持工具调用的模型。');
+      }
       if (image && !getModelCapabilities(settings).vision) {
         throw new AppError(
           'AI_ANALYZE_FAILED',
@@ -685,12 +755,18 @@ export function useChatController({
       if (
         !current.clipId &&
         !current.scope &&
-        (!session || (refreshPage && current.page))
+        (!session ||
+          (current.page && (refreshPage || (!operation && !current.page.content))))
       ) {
         const result =
-          !session && quote
-            ? await buildQuotePageContext(quote, settings)
-            : await captureChatPage(settings, pageTarget);
+          operation && pageTarget && !refreshPage && !quote
+            ? {
+                context: { title: pageTarget.title, url: pageTarget.url, content: '' },
+                notice: undefined,
+              }
+            : !session && quote
+              ? await buildQuotePageContext(quote, settings)
+              : await captureChatPage(settings, pageTarget);
         assertCurrentRun(run);
         if (result.notice) setScopeNotice(result.notice);
         current = { ...current, page: result.context };
@@ -727,6 +803,7 @@ export function useChatController({
         run,
         { updatedAt: withUser.updatedAt, revision: withUser.revision },
         image?.dataUrl,
+        operation,
       );
     } catch (caught) {
       if (activeRunRef.current?.id === run.id) {
@@ -752,15 +829,36 @@ export function useChatController({
           setAttachment(image);
           setRefreshPagePending(refreshPage);
         }
-        if (!isAbortError(caught)) setError(toErrorMessage(caught));
+        if (!isAbortError(caught)) {
+          if (operation?.attemptedAction) {
+            setScopeNotice('请求未完成，但已发出的页面操作可能已生效，请核对网页。');
+          }
+          setError(toErrorMessage(caught));
+        }
       }
     } finally {
+      if (operation) {
+        try {
+          await operation.close();
+        } catch {
+          if (activeRunRef.current?.id === run.id)
+            setScopeNotice('释放网页连接时发生错误，请检查 Chrome 调试提示。');
+        } finally {
+          if (operationRef.current === operation) {
+            operationRef.current = undefined;
+            setOperationStatus(undefined);
+          }
+        }
+      }
       finishRun(run);
     }
   };
 
-  const handleStop = () =>
+  const handleStop = () => {
+    if (operationRef.current?.attemptedAction)
+      setScopeNotice('已停止。已发出的页面操作可能已生效，请核对网页。');
     activeRunRef.current?.controller.abort(cancelled('用户已停止请求'));
+  };
 
   const handleCopy = async (content: string, index: number) => {
     try {
@@ -803,8 +901,31 @@ export function useChatController({
     }
 
     const run = beginRun();
+    const operation =
+      operationEnabled && canOperate && pageTarget?.tabId !== undefined
+        ? new PageOperationTask(
+            pageTarget.tabId,
+            pageTarget.url,
+            run.controller.signal,
+            (status) => {
+              if (activeRunRef.current?.id === run.id && !run.controller.signal.aborted)
+                setOperationStatus(status);
+            },
+            () => {
+              if (activeRunRef.current?.id === run.id && !run.controller.signal.aborted) {
+                setScopeNotice('与原标签页的连接已断开，网页操作已停止。');
+                run.controller.abort(cancelled('调试连接已断开'));
+              }
+            },
+          )
+        : undefined;
+    operationRef.current = operation;
+    if (operation) {
+      setScopeNotice(undefined);
+      setOperationStatus({ phase: 'working', message: '正在处理网页指令…' });
+    }
     setError(undefined);
-    const truncated: ChatSession = {
+    let truncated: ChatSession = {
       ...session,
       messages: previousMessages,
       // 消息分支可被截断，外部副作用审计必须 append-only 保留。
@@ -815,6 +936,22 @@ export function useChatController({
     try {
       const settings = await getSettings();
       assertCurrentRun(run);
+      if (operationEnabled && (!operation || !getModelCapabilities(settings).tools)) {
+        throw new AppError('AI_ANALYZE_FAILED', '操作网页需要支持工具调用的模型。');
+      }
+      if (
+        !operation &&
+        truncated.page &&
+        !truncated.page.content &&
+        !truncated.clipId &&
+        !truncated.scope
+      ) {
+        const captured = await captureChatPage(settings, pageTarget);
+        assertCurrentRun(run);
+        if (captured.notice) setScopeNotice(captured.notice);
+        truncated = { ...truncated, page: captured.context };
+        onTitleChange(captured.context.title);
+      }
       setSession(truncated);
       setRatings(
         Object.fromEntries(
@@ -833,6 +970,8 @@ export function useChatController({
           updatedAt: original.updatedAt,
           revision: original.revision,
         },
+        undefined,
+        operation,
       );
     } catch (caught) {
       if (activeRunRef.current?.id === run.id) {
@@ -862,9 +1001,27 @@ export function useChatController({
           setRatings(originalRatings);
         }
         if (activeRunRef.current?.id !== run.id) return;
-        if (!isAbortError(caught)) setError(toErrorMessage(caught));
+        if (!isAbortError(caught)) {
+          if (operation?.attemptedAction) {
+            setScopeNotice('请求未完成，但已发出的页面操作可能已生效，请核对网页。');
+          }
+          setError(toErrorMessage(caught));
+        }
       }
     } finally {
+      if (operation) {
+        try {
+          await operation.close();
+        } catch {
+          if (activeRunRef.current?.id === run.id)
+            setScopeNotice('释放网页连接时发生错误，请检查 Chrome 调试提示。');
+        } finally {
+          if (operationRef.current === operation) {
+            operationRef.current = undefined;
+            setOperationStatus(undefined);
+          }
+        }
+      }
       finishRun(run);
     }
   };
@@ -895,7 +1052,15 @@ export function useChatController({
     try {
       const settings = await getSettings();
       assertCurrentRun(run);
-      await runAssistantTurn(original, message.content, turnId, settings, run, {
+      let base = original;
+      if (base.page && !base.page.content && !base.clipId && !base.scope) {
+        const captured = await captureChatPage(settings, pageTarget);
+        assertCurrentRun(run);
+        if (captured.notice) setScopeNotice(captured.notice);
+        base = { ...base, page: captured.context };
+        onTitleChange(captured.context.title);
+      }
+      await runAssistantTurn(base, message.content, turnId, settings, run, {
         updatedAt: original.updatedAt,
         revision: original.revision,
       });
@@ -993,7 +1158,13 @@ export function useChatController({
   const activeScope = session?.scope ?? draftScope;
 
   /** 仅"当前网页"会话可重新读取页面；收藏/多来源会话的上下文不来自活动标签页。 */
-  const canRefreshPage = Boolean(session?.page && !session.clipId && !session.scope);
+  const canRefreshPage = Boolean(
+    (pageTarget?.tabId !== undefined || session?.page) &&
+    !session?.clipId &&
+    !draftClipId &&
+    !session?.scope &&
+    !draftScope,
+  );
   const toggleRefreshPage = () => setRefreshPagePending((value) => !value);
 
   /**
@@ -1045,6 +1216,9 @@ export function useChatController({
     copiedIndex,
     ratings,
     canRefreshPage,
+    canOperate,
+    operationStatus,
+    resumeOperation: () => operationRef.current?.resume(),
     refreshPagePending,
     // 自动滚动
     messagesRef,

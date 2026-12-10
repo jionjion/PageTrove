@@ -32,6 +32,7 @@ export function ToolApprovalCard({
   onDeny: () => void;
 }) {
   const highRisk = request.risk.level === 'high';
+  const localPage = request.source === 'page';
   const [submitting, setSubmitting] = useState(false);
   const settle = (callback: () => void) => {
     if (submitting) return;
@@ -42,7 +43,9 @@ export function ToolApprovalCard({
     <div className={`tool-approval-card${highRisk ? ' is-high-risk' : ' is-low-risk'}`}>
       <div className="tool-approval-header">
         <ToolOutlined className="tool-approval-title-icon" />
-        <span className="tool-approval-title">MCP 工具请求确认</span>
+        <span className="tool-approval-title">
+          {localPage ? '确认网页操作' : 'MCP 工具请求确认'}
+        </span>
         <span className={`tool-approval-badge${highRisk ? ' is-high-risk' : ''}`}>
           {highRisk ? '高风险' : '低风险'}
         </span>
@@ -70,24 +73,33 @@ export function ToolApprovalCard({
             <span className="tool-approval-value">{request.description}</span>
           </div>
         )}
-        <div className="tool-approval-field">
-          <span className="tool-approval-label">声明</span>
-          <span className="tool-approval-hints">
-            <AnnotationItem label="只读" value={request.annotations?.readOnlyHint} />
-            <AnnotationItem
-              label="可能破坏"
-              value={request.annotations?.destructiveHint}
-            />
-            <AnnotationItem label="幂等" value={request.annotations?.idempotentHint} />
-            <AnnotationItem label="开放世界" value={request.annotations?.openWorldHint} />
-          </span>
-        </div>
+        {!localPage && (
+          <div className="tool-approval-field">
+            <span className="tool-approval-label">声明</span>
+            <span className="tool-approval-hints">
+              <AnnotationItem label="只读" value={request.annotations?.readOnlyHint} />
+              <AnnotationItem
+                label="可能破坏"
+                value={request.annotations?.destructiveHint}
+              />
+              <AnnotationItem label="幂等" value={request.annotations?.idempotentHint} />
+              <AnnotationItem
+                label="开放世界"
+                value={request.annotations?.openWorldHint}
+              />
+            </span>
+          </div>
+        )}
       </div>
 
-      <div className="tool-approval-args-heading">参数（敏感字段已脱敏）</div>
+      <div className="tool-approval-args-heading">
+        {localPage ? '即将执行的操作' : '参数（敏感字段已脱敏）'}
+      </div>
       <pre className="tool-approval-arguments">{request.argumentsPreview}</pre>
       <div className="tool-approval-note">
-        风险标记由 MCP 服务提供，仅供参考。授权只对本次调用有效。
+        {localPage
+          ? '请核对控件和操作内容。允许后只执行本次操作。'
+          : '风险标记由 MCP 服务提供，仅供参考。授权只对本次调用有效。'}
       </div>
 
       <div className="tool-approval-actions">
