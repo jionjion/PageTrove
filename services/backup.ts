@@ -31,7 +31,7 @@ import {
 
 const BACKUP_FORMAT = 'pagetrove-backup';
 const BACKUP_VERSION = 1;
-const APP_VERSION = '1.5';
+const APP_VERSION = '1.6';
 const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
 const MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
 const MAX_COMPRESSION_RATIO = 1_000;
