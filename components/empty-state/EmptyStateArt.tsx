@@ -41,19 +41,19 @@ function ArtFrame({ prefix, children }: { prefix: string; children: ReactNode })
     <svg viewBox="0 0 200 150" role="presentation" focusable="false">
       <defs>
         <radialGradient id={`${prefix}-halo`} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#0d9488" stopOpacity="0.14" />
-          <stop offset="100%" stopColor="#0d9488" stopOpacity="0" />
+          <stop offset="0%" stopColor="var(--pt-primary)" stopOpacity="0.14" />
+          <stop offset="100%" stopColor="var(--pt-primary)" stopOpacity="0" />
         </radialGradient>
         <radialGradient id={`${prefix}-shadow`} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#0f766e" stopOpacity="0.18" />
-          <stop offset="100%" stopColor="#0f766e" stopOpacity="0" />
+          <stop offset="0%" stopColor="var(--pt-primary-deep)" stopOpacity="0.18" />
+          <stop offset="100%" stopColor="var(--pt-primary-deep)" stopOpacity="0" />
         </radialGradient>
         <filter id={`${prefix}-soft`} x="-30%" y="-30%" width="160%" height="160%">
           <feDropShadow
             dx="0"
             dy="3"
             stdDeviation="5"
-            floodColor="#0f766e"
+            floodColor="var(--pt-primary-deep)"
             floodOpacity="0.12"
           />
         </filter>
@@ -71,12 +71,12 @@ export function HistoryArt() {
     <ArtFrame prefix="pth">
       <defs>
         <linearGradient id="pth-user" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#0d9488" />
-          <stop offset="100%" stopColor="#059669" />
+          <stop offset="0%" stopColor="var(--pt-primary)" />
+          <stop offset="100%" stopColor="var(--pt-emerald)" />
         </linearGradient>
         <linearGradient id="pth-badge" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#0d9488" />
-          <stop offset="100%" stopColor="#059669" />
+          <stop offset="0%" stopColor="var(--pt-primary)" />
+          <stop offset="100%" stopColor="var(--pt-emerald)" />
         </linearGradient>
       </defs>
 
@@ -89,10 +89,10 @@ export function HistoryArt() {
           height="100"
           rx="9"
           fill="#ffffff"
-          stroke="#ccfbf1"
+          stroke="var(--pt-teal-border)"
         />
-        <rect x="70" y="40" width="40" height="5" rx="2.5" fill="#d5efe9" />
-        <rect x="70" y="50" width="60" height="5" rx="2.5" fill="#d5efe9" />
+        <rect x="70" y="40" width="40" height="5" rx="2.5" fill="var(--pt-art-line)" />
+        <rect x="70" y="50" width="60" height="5" rx="2.5" fill="var(--pt-art-line)" />
       </g>
 
       {/* 助手气泡 */}
@@ -103,17 +103,17 @@ export function HistoryArt() {
           width="64"
           height="28"
           rx="9"
-          fill="#f0fdfa"
-          stroke="#ccfbf1"
+          fill="var(--pt-teal-1)"
+          stroke="var(--pt-teal-border)"
         />
         <path
           d="M74 72l-6 8 12-3Z"
-          fill="#f0fdfa"
-          stroke="#ccfbf1"
+          fill="var(--pt-teal-1)"
+          stroke="var(--pt-teal-border)"
           strokeLinejoin="round"
         />
-        <rect x="72" y="52" width="44" height="4" rx="2" fill="#5eead4" />
-        <rect x="72" y="60" width="32" height="4" rx="2" fill="#99f6e4" />
+        <rect x="72" y="52" width="44" height="4" rx="2" fill="var(--pt-teal-3)" />
+        <rect x="72" y="60" width="32" height="4" rx="2" fill="var(--pt-teal-2)" />
       </g>
 
       {/* 用户气泡 */}
@@ -142,12 +142,12 @@ export function HistoryArt() {
         strokeLinecap="round"
       />
 
-      <Sparkle x={36} y={40} color="#059669" />
+      <Sparkle x={36} y={40} color="var(--pt-emerald)" />
       <Sparkle x={170} y={44} s={0.8} color="#faad14" delay={0.7} />
-      <Sparkle x={176} y={96} s={0.6} color="#13c2c2" delay={1.3} />
-      <Sparkle x={28} y={96} s={0.55} color="#0d9488" delay={1.9} />
-      <circle cx="160" cy="24" r="2" fill="#5eead4" />
-      <circle cx="44" cy="118" r="2" fill="#6ee7b7" />
+      <Sparkle x={176} y={96} s={0.6} color="var(--pt-cyan)" delay={1.3} />
+      <Sparkle x={28} y={96} s={0.55} color="var(--pt-primary)" delay={1.9} />
+      <circle cx="160" cy="24" r="2" fill="var(--pt-teal-3)" />
+      <circle cx="44" cy="118" r="2" fill="var(--pt-art-dot)" />
     </ArtFrame>
   );
 }
@@ -158,8 +158,8 @@ export function ClipsArt() {
     <ArtFrame prefix="ptc">
       <defs>
         <linearGradient id="ptc-folder" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#5eead4" />
-          <stop offset="100%" stopColor="#0d9488" />
+          <stop offset="0%" stopColor="var(--pt-teal-3)" />
+          <stop offset="100%" stopColor="var(--pt-primary)" />
         </linearGradient>
         <linearGradient id="ptc-star" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#ffd666" />
@@ -172,8 +172,8 @@ export function ClipsArt() {
       </defs>
 
       {/* 文件夹背板 */}
-      <rect x="52" y="62" width="96" height="60" rx="8" fill="#ccfbf1" />
-      <path d="M52 70v-4a6 6 0 0 1 6-6h22l8 10Z" fill="#99f6e4" />
+      <rect x="52" y="62" width="96" height="60" rx="8" fill="var(--pt-teal-border)" />
+      <path d="M52 70v-4a6 6 0 0 1 6-6h22l8 10Z" fill="var(--pt-teal-2)" />
 
       {/* 拾起的书页 */}
       <g transform="rotate(-8 90 66)">
@@ -184,11 +184,11 @@ export function ClipsArt() {
           height="64"
           rx="6"
           fill="#ffffff"
-          stroke="#ccfbf1"
+          stroke="var(--pt-teal-border)"
         />
-        <rect x="72" y="46" width="30" height="5" rx="2.5" fill="#5eead4" />
-        <rect x="72" y="56" width="36" height="4" rx="2" fill="#d5efe9" />
-        <rect x="72" y="64" width="28" height="4" rx="2" fill="#d5efe9" />
+        <rect x="72" y="46" width="30" height="5" rx="2.5" fill="var(--pt-teal-3)" />
+        <rect x="72" y="56" width="36" height="4" rx="2" fill="var(--pt-art-line)" />
+        <rect x="72" y="64" width="28" height="4" rx="2" fill="var(--pt-art-line)" />
       </g>
       <g transform="rotate(6 114 64)" filter="url(#ptc-soft)">
         <rect
@@ -198,12 +198,12 @@ export function ClipsArt() {
           height="66"
           rx="6"
           fill="#ffffff"
-          stroke="#99f6e4"
+          stroke="var(--pt-teal-2)"
         />
         <rect x="96" y="42" width="28" height="5" rx="2.5" fill="url(#ptc-folder)" />
-        <rect x="96" y="52" width="36" height="4" rx="2" fill="#d5efe9" />
-        <rect x="96" y="60" width="30" height="4" rx="2" fill="#d5efe9" />
-        <rect x="96" y="68" width="34" height="4" rx="2" fill="#d5efe9" />
+        <rect x="96" y="52" width="36" height="4" rx="2" fill="var(--pt-art-line)" />
+        <rect x="96" y="60" width="30" height="4" rx="2" fill="var(--pt-art-line)" />
+        <rect x="96" y="68" width="34" height="4" rx="2" fill="var(--pt-art-line)" />
       </g>
 
       {/* 文件夹前袋 */}
@@ -228,12 +228,12 @@ export function ClipsArt() {
         />
       </g>
 
-      <Sparkle x={36} y={44} color="#059669" />
-      <Sparkle x={172} y={50} s={0.8} color="#0d9488" delay={0.7} />
+      <Sparkle x={36} y={44} color="var(--pt-emerald)" />
+      <Sparkle x={172} y={50} s={0.8} color="var(--pt-primary)" delay={0.7} />
       <Sparkle x={176} y={100} s={0.6} color="#faad14" delay={1.3} />
-      <Sparkle x={28} y={100} s={0.55} color="#13c2c2" delay={1.9} />
-      <circle cx="158" cy="26" r="2" fill="#5eead4" />
-      <circle cx="42" cy="120" r="2" fill="#6ee7b7" />
+      <Sparkle x={28} y={100} s={0.55} color="var(--pt-cyan)" delay={1.9} />
+      <circle cx="158" cy="26" r="2" fill="var(--pt-teal-3)" />
+      <circle cx="42" cy="120" r="2" fill="var(--pt-art-dot)" />
     </ArtFrame>
   );
 }
@@ -244,12 +244,12 @@ export function ResearchArt() {
     <ArtFrame prefix="ptr">
       <defs>
         <linearGradient id="ptr-rim" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#0d9488" />
-          <stop offset="100%" stopColor="#059669" />
+          <stop offset="0%" stopColor="var(--pt-primary)" />
+          <stop offset="100%" stopColor="var(--pt-emerald)" />
         </linearGradient>
         <radialGradient id="ptr-lens" cx="42%" cy="38%" r="70%">
           <stop offset="0%" stopColor="#ffffff" stopOpacity="0.9" />
-          <stop offset="100%" stopColor="#99f6e4" stopOpacity="0.45" />
+          <stop offset="100%" stopColor="var(--pt-teal-2)" stopOpacity="0.45" />
         </radialGradient>
       </defs>
 
@@ -262,11 +262,11 @@ export function ResearchArt() {
           height="72"
           rx="7"
           fill="#ffffff"
-          stroke="#ccfbf1"
+          stroke="var(--pt-teal-border)"
         />
-        <rect x="56" y="50" width="30" height="5" rx="2.5" fill="#99f6e4" />
-        <rect x="56" y="60" width="40" height="4" rx="2" fill="#d5efe9" />
-        <rect x="56" y="68" width="34" height="4" rx="2" fill="#d5efe9" />
+        <rect x="56" y="50" width="30" height="5" rx="2.5" fill="var(--pt-teal-2)" />
+        <rect x="56" y="60" width="40" height="4" rx="2" fill="var(--pt-art-line)" />
+        <rect x="56" y="68" width="34" height="4" rx="2" fill="var(--pt-art-line)" />
       </g>
       <g transform="rotate(10 124 76)">
         <rect
@@ -276,11 +276,11 @@ export function ResearchArt() {
           height="72"
           rx="7"
           fill="#ffffff"
-          stroke="#ccfbf1"
+          stroke="var(--pt-teal-border)"
         />
-        <rect x="104" y="50" width="30" height="5" rx="2.5" fill="#6ee7b7" />
-        <rect x="104" y="60" width="40" height="4" rx="2" fill="#d5efe9" />
-        <rect x="104" y="68" width="34" height="4" rx="2" fill="#d5efe9" />
+        <rect x="104" y="50" width="30" height="5" rx="2.5" fill="var(--pt-art-dot)" />
+        <rect x="104" y="60" width="40" height="4" rx="2" fill="var(--pt-art-line)" />
+        <rect x="104" y="68" width="34" height="4" rx="2" fill="var(--pt-art-line)" />
       </g>
       <g filter="url(#ptr-soft)">
         <rect
@@ -290,12 +290,12 @@ export function ResearchArt() {
           height="78"
           rx="7"
           fill="#ffffff"
-          stroke="#99f6e4"
+          stroke="var(--pt-teal-2)"
         />
         <rect x="80" y="44" width="32" height="5" rx="2.5" fill="url(#ptr-rim)" />
-        <rect x="80" y="54" width="40" height="4" rx="2" fill="#d5efe9" />
-        <rect x="80" y="62" width="34" height="4" rx="2" fill="#d5efe9" />
-        <rect x="80" y="70" width="38" height="4" rx="2" fill="#d5efe9" />
+        <rect x="80" y="54" width="40" height="4" rx="2" fill="var(--pt-art-line)" />
+        <rect x="80" y="62" width="34" height="4" rx="2" fill="var(--pt-art-line)" />
+        <rect x="80" y="70" width="38" height="4" rx="2" fill="var(--pt-art-line)" />
       </g>
 
       {/* 放大镜 */}
@@ -336,11 +336,11 @@ export function ResearchArt() {
       </g>
 
       <Sparkle x={36} y={36} color="#faad14" />
-      <Sparkle x={172} y={40} s={0.8} color="#059669" delay={0.7} />
-      <Sparkle x={178} y={92} s={0.6} color="#13c2c2" delay={1.3} />
-      <Sparkle x={28} y={92} s={0.55} color="#0d9488" delay={1.9} />
-      <circle cx="160" cy="22" r="2" fill="#5eead4" />
-      <circle cx="40" cy="116" r="2" fill="#6ee7b7" />
+      <Sparkle x={172} y={40} s={0.8} color="var(--pt-emerald)" delay={0.7} />
+      <Sparkle x={178} y={92} s={0.6} color="var(--pt-cyan)" delay={1.3} />
+      <Sparkle x={28} y={92} s={0.55} color="var(--pt-primary)" delay={1.9} />
+      <circle cx="160" cy="22" r="2" fill="var(--pt-teal-3)" />
+      <circle cx="40" cy="116" r="2" fill="var(--pt-art-dot)" />
     </ArtFrame>
   );
 }
@@ -406,11 +406,11 @@ export function BlockedArt() {
       <rect x="93" y="96" width="14" height="11" rx="2" fill="#ffffff" />
       <circle cx="100" cy="101" r="1.6" fill="#fa8c16" />
 
-      <Sparkle x={36} y={44} s={0.8} color="#0d9488" />
+      <Sparkle x={36} y={44} s={0.8} color="var(--pt-primary)" />
       <Sparkle x={170} y={48} s={0.7} color="#faad14" delay={0.7} />
-      <Sparkle x={174} y={104} s={0.55} color="#13c2c2" delay={1.3} />
-      <circle cx="160" cy="26" r="2" fill="#5eead4" />
-      <circle cx="40" cy="112" r="2" fill="#6ee7b7" />
+      <Sparkle x={174} y={104} s={0.55} color="var(--pt-cyan)" delay={1.3} />
+      <circle cx="160" cy="26" r="2" fill="var(--pt-teal-3)" />
+      <circle cx="40" cy="112" r="2" fill="var(--pt-art-dot)" />
     </ArtFrame>
   );
 }
@@ -421,12 +421,12 @@ export function SearchArt() {
     <ArtFrame prefix="pts">
       <defs>
         <linearGradient id="pts-rim" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#0d9488" />
-          <stop offset="100%" stopColor="#059669" />
+          <stop offset="0%" stopColor="var(--pt-primary)" />
+          <stop offset="100%" stopColor="var(--pt-emerald)" />
         </linearGradient>
         <radialGradient id="pts-lens" cx="42%" cy="38%" r="70%">
           <stop offset="0%" stopColor="#ffffff" stopOpacity="0.92" />
-          <stop offset="100%" stopColor="#99f6e4" stopOpacity="0.45" />
+          <stop offset="100%" stopColor="var(--pt-teal-2)" stopOpacity="0.45" />
         </radialGradient>
       </defs>
 
@@ -484,12 +484,12 @@ export function SearchArt() {
         <circle cx="104" cy="87.5" r="1.7" fill="url(#pts-rim)" />
       </g>
 
-      <Sparkle x={36} y={40} color="#059669" />
+      <Sparkle x={36} y={40} color="var(--pt-emerald)" />
       <Sparkle x={172} y={44} s={0.8} color="#faad14" delay={0.7} />
-      <Sparkle x={176} y={98} s={0.6} color="#13c2c2" delay={1.3} />
-      <Sparkle x={28} y={98} s={0.55} color="#0d9488" delay={1.9} />
-      <circle cx="160" cy="24" r="2" fill="#5eead4" />
-      <circle cx="44" cy="118" r="2" fill="#6ee7b7" />
+      <Sparkle x={176} y={98} s={0.6} color="var(--pt-cyan)" delay={1.3} />
+      <Sparkle x={28} y={98} s={0.55} color="var(--pt-primary)" delay={1.9} />
+      <circle cx="160" cy="24" r="2" fill="var(--pt-teal-3)" />
+      <circle cx="44" cy="118" r="2" fill="var(--pt-art-dot)" />
     </ArtFrame>
   );
 }

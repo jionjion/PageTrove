@@ -9,6 +9,10 @@ import { isShortcutMessage } from '@/services/shortcuts';
 import { SHORTCUT_VIEW_MAP, type ShortcutAction } from '@/types/shortcuts';
 import { enqueueShortcutIntent } from '@/services/shortcut-intent-store';
 import { runLinkSave, runQuickSave } from '@/services/quick-save';
+import {
+  registerActionThemeIconSync,
+  syncActionThemeIconFromStorage,
+} from '@/services/theme-icon';
 
 const MENU_ID = 'pagetrove-ask-selection';
 const SAVE_PAGE_MENU_ID = 'pagetrove-save-page';
@@ -48,6 +52,7 @@ function handleShortcutAction(action: ShortcutAction, tabId?: number): void {
 
 export default defineBackground(() => {
   registerSettingsPatchWriter();
+  registerActionThemeIconSync();
   browser.runtime.onMessage.addListener((message: unknown, sender) => {
     if (isTakeIntentMessage(message)) return takeNextQuoteIntent();
     if (isShortcutMessage(message)) {
@@ -71,6 +76,7 @@ export default defineBackground(() => {
 
   // 注册右键菜单：选中文字提问、收藏此页、收藏链接
   browser.runtime.onInstalled.addListener(() => {
+    void syncActionThemeIconFromStorage();
     browser.contextMenus.removeAll(() => {
       browser.contextMenus.create({
         id: MENU_ID,

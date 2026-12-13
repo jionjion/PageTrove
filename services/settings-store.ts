@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 import {
   DEFAULT_SETTINGS,
+  isThemeColorId,
   PROVIDERS,
   type ExtensionSettings,
   type McpServerSettings,
@@ -342,6 +343,7 @@ export function decodeSettings(
       typeof value.shortcutAutoAnalyze === 'boolean'
         ? value.shortcutAutoAnalyze
         : fallback.shortcutAutoAnalyze,
+    themeColor: isThemeColorId(value.themeColor) ? value.themeColor : fallback.themeColor,
   };
 
   // 旧数据没有 modelPool；保证当前生效模型始终出现在池中。

@@ -1,5 +1,25 @@
 import { DEFAULT_SHORTCUTS, type ShortcutMap } from '@/types/shortcuts';
 
+/** 内置东方书卷主题色标识 */
+export const THEME_COLOR_IDS = [
+  'teal',
+  'blue',
+  'bamboo',
+  'amber',
+  'crimson',
+  'ink',
+] as const;
+
+export type ThemeColorId = (typeof THEME_COLOR_IDS)[number];
+
+export const DEFAULT_THEME_COLOR: ThemeColorId = 'teal';
+
+export function isThemeColorId(value: unknown): value is ThemeColorId {
+  return (
+    typeof value === 'string' && (THEME_COLOR_IDS as readonly string[]).includes(value)
+  );
+}
+
 /** OpenAI 兼容接口的供应商预设 */
 export interface ProviderPreset {
   id: string;
@@ -96,6 +116,8 @@ export interface ExtensionSettings {
   shortcuts: ShortcutMap;
   /** 快捷键收录后是否自动调用 AI 整理(未配置 Key 时自动跳过)。 */
   shortcutAutoAnalyze: boolean;
+  /** 界面品牌主题色（默认墨青 teal）。 */
+  themeColor: ThemeColorId;
 }
 
 const BUILTIN_MODEL_CAPABILITIES: Record<string, ModelCapabilities> = {
@@ -178,4 +200,5 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   mcpVerboseLog: false,
   shortcuts: DEFAULT_SHORTCUTS,
   shortcutAutoAnalyze: true,
+  themeColor: DEFAULT_THEME_COLOR,
 };

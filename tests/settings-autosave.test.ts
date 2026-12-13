@@ -154,6 +154,9 @@ describe('settingsSaveSignature', () => {
   it('其他设置变化会改变签名', () => {
     const first = buildSettingsSavePlan(makeSettings());
     const second = buildSettingsSavePlan(makeSettings({ apiKey: 'sk-other' }));
+    const third = buildSettingsSavePlan(makeSettings({ themeColor: 'crimson' }));
     expect(settingsSaveSignature(first)).not.toBe(settingsSaveSignature(second));
+    expect(settingsSaveSignature(first)).not.toBe(settingsSaveSignature(third));
+    expect(third.patch.themeColor).toBe('crimson');
   });
 });

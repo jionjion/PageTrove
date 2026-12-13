@@ -82,6 +82,7 @@ export function buildSettingsSavePlan(settings: ExtensionSettings): SettingsSave
     includeSelectedText: settings.includeSelectedText,
     modelCapabilities: settings.modelCapabilities,
     mcpVerboseLog: settings.mcpVerboseLog,
+    themeColor: settings.themeColor,
   };
   if (invalidMcpServers.length === 0) {
     patch.mcpServers = settings.mcpServers;

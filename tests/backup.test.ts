@@ -290,6 +290,30 @@ describe('备份秘密与 endpoint 安全', () => {
     expect(restored.apiKey).toBe('');
   });
 
+  it('备份恢复保留合法 themeColor 并忽略非法值', async () => {
+    const validZip = makeBackupZip({
+      settings: {
+        provider: 'qwen',
+        baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+        model: 'qwen3.7-plus',
+        themeColor: 'ink',
+      },
+    });
+    await importBackup(validZip, 'merge');
+    expect((await getSettings()).themeColor).toBe('ink');
+
+    const invalidZip = makeBackupZip({
+      settings: {
+        provider: 'qwen',
+        baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+        model: 'qwen3.7-plus',
+        themeColor: 'invalid-theme',
+      },
+    });
+    await importBackup(invalidZip, 'merge');
+    expect((await getSettings()).themeColor).toBe('ink');
+  });
+
   it('自定义 endpoint 变化必须由调用方显式确认', async () => {
     const zip = makeBackupZip({
       settings: {

@@ -403,4 +403,15 @@ describe('快捷键设置', () => {
     expect(next.shortcutAutoAnalyze).toBe(false);
     expect((await getSettings()).shortcutAutoAnalyze).toBe(false);
   });
+
+  it('themeColor 保存合法预设并对未知值回退墨青', async () => {
+    const saved = await saveSettings({ themeColor: 'amber' });
+    expect(saved.themeColor).toBe('amber');
+    expect((await getSettings()).themeColor).toBe('amber');
+
+    await browser.storage.local.set({
+      [SETTINGS_KEY]: { themeColor: 'cyberpunk-neon' },
+    });
+    expect((await getSettings()).themeColor).toBe('teal');
+  });
 });

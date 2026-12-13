@@ -1,21 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
-import { Button, Tooltip } from 'antd';
-import {
-  FileSearchOutlined,
-  FolderOpenOutlined,
-  HistoryOutlined,
-  MessageOutlined,
-  PlusOutlined,
-  SettingOutlined,
-  StarOutlined,
-} from '@ant-design/icons';
-import { BrandMark } from '@/components/BrandMark';
 import { CurrentPageView } from '@/components/CurrentPageView';
 import { ClipListView } from '@/components/ClipListView';
 import { ChatWorkspace } from '@/components/ChatWorkspace';
 import type { ChatCommand } from '@/hooks/useChatController';
 import { ChatHistoryView } from '@/components/ChatHistoryView';
+import { RadialNavMenu } from '@/components/RadialNavMenu';
 import { ResearchSetupView } from '@/components/ResearchSetupView';
 import {
   onQuoteIntentChanged,
@@ -27,7 +17,6 @@ import {
 } from '@/services/shortcut-intent-store';
 import { decodeSettings, getSettings } from '@/services/settings-store';
 import { runQuickSave } from '@/services/quick-save';
-import { bindingText } from '@/services/shortcuts';
 import {
   DEFAULT_SHORTCUTS,
   SHORTCUT_VIEW_MAP,
@@ -159,65 +148,15 @@ export default function App() {
   };
   useAppShortcuts(shortcuts, handleShortcutAction);
 
-  const navigation = [
-    { key: 'chat', label: '对话', action: 'view-chat', icon: <MessageOutlined /> },
-    { key: 'current', label: '收录', action: 'view-current', icon: <StarOutlined /> },
-    { key: 'clips', label: '收藏', action: 'view-clips', icon: <FolderOpenOutlined /> },
-    {
-      key: 'research',
-      label: '探究',
-      action: 'view-research',
-      icon: <FileSearchOutlined />,
-    },
-    { key: 'history', label: '历史', action: 'view-history', icon: <HistoryOutlined /> },
-  ] as const;
-
   return (
     <div className="app">
-      <header className="app-header">
-        <div className="app-brand-row">
-          <div className="app-brand">
-            <BrandMark />
-            拾页 <span>PageTrove</span>
-          </div>
-          <nav className="app-header-actions" aria-label="主要导航">
-            <Tooltip
-              title={`新对话（针对当前网页） · ${bindingText(shortcuts['new-chat'])}`}
-            >
-              <Button
-                type="text"
-                aria-label="新对话（针对当前网页）"
-                icon={<PlusOutlined />}
-                onClick={() => dispatchChat({ kind: 'new' })}
-              />
-            </Tooltip>
-            <span className="app-header-divider" aria-hidden="true" />
-            {navigation.map((item) => (
-              <Tooltip
-                key={item.key}
-                title={`${item.label} · ${bindingText(shortcuts[item.action])}`}
-              >
-                <Button
-                  type="text"
-                  aria-label={item.label}
-                  aria-current={view === item.key ? 'page' : undefined}
-                  icon={item.icon}
-                  onClick={() => setView(item.key)}
-                />
-              </Tooltip>
-            ))}
-            <span className="app-header-divider" aria-hidden="true" />
-            <Tooltip title={`设置 · ${bindingText(shortcuts['open-settings'])}`}>
-              <Button
-                type="text"
-                aria-label="设置"
-                icon={<SettingOutlined />}
-                onClick={() => void browser.runtime.openOptionsPage()}
-              />
-            </Tooltip>
-          </nav>
-        </div>
-      </header>
+      <RadialNavMenu
+        activeView={view}
+        shortcuts={shortcuts}
+        onSelectView={setView}
+        onNewChat={() => dispatchChat({ kind: 'new' })}
+        onOpenSettings={() => void browser.runtime.openOptionsPage()}
+      />
 
       {/* 各视图保持挂载以保留状态，仅切换显示 */}
       <ChatWorkspace active={view === 'chat'} tab={tab} command={chatCommand} />

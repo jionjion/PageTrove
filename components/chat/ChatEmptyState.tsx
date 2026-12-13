@@ -27,25 +27,25 @@ const PAGE_PRESETS: Preset[] = [
     text: '概括这篇内容',
     desc: '快速提炼全文主旨与脉络',
     icon: <FileTextOutlined />,
-    tint: '#0d9488',
-    tintBg: '#f0fdfa',
-    border: '#5eead4',
+    tint: 'var(--pt-primary)',
+    tintBg: 'var(--pt-teal-1)',
+    border: 'var(--pt-teal-3)',
   },
   {
     text: '列出核心观点',
     desc: '抓住作者的关键论点',
     icon: <BulbOutlined />,
-    tint: '#059669',
-    tintBg: '#ecfdf5',
-    border: '#6ee7b7',
+    tint: 'var(--pt-emerald)',
+    tintBg: 'var(--pt-teal-1)',
+    border: 'var(--pt-teal-2)',
   },
   {
     text: '有哪些值得注意的细节',
     desc: '发现容易被忽略的信息',
     icon: <EyeOutlined />,
-    tint: '#08979c',
-    tintBg: '#e6fffb',
-    border: '#87e8de',
+    tint: 'var(--pt-primary-deep)',
+    tintBg: 'var(--pt-teal-1)',
+    border: 'var(--pt-teal-border)',
   },
 ];
 
@@ -74,29 +74,29 @@ function WelcomeArt() {
     <svg viewBox="0 0 200 150" role="presentation" focusable="false">
       <defs>
         <radialGradient id="ptw-halo" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#0d9488" stopOpacity="0.14" />
-          <stop offset="100%" stopColor="#0d9488" stopOpacity="0" />
+          <stop offset="0%" stopColor="var(--pt-primary)" stopOpacity="0.14" />
+          <stop offset="100%" stopColor="var(--pt-primary)" stopOpacity="0" />
         </radialGradient>
         <radialGradient id="ptw-shadow" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#0f766e" stopOpacity="0.18" />
-          <stop offset="100%" stopColor="#0f766e" stopOpacity="0" />
+          <stop offset="0%" stopColor="var(--pt-primary-deep)" stopOpacity="0.18" />
+          <stop offset="100%" stopColor="var(--pt-primary-deep)" stopOpacity="0" />
         </radialGradient>
         <linearGradient id="ptw-title" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor="#0d9488" />
-          <stop offset="100%" stopColor="#059669" />
+          <stop offset="0%" stopColor="var(--pt-primary)" />
+          <stop offset="100%" stopColor="var(--pt-emerald)" />
         </linearGradient>
         <linearGradient id="ptw-bookmark" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#ffd666" />
           <stop offset="100%" stopColor="#fa8c16" />
         </linearGradient>
         <linearGradient id="ptw-badge" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#0d9488" />
-          <stop offset="100%" stopColor="#059669" />
+          <stop offset="0%" stopColor="var(--pt-primary)" />
+          <stop offset="100%" stopColor="var(--pt-emerald)" />
         </linearGradient>
         <linearGradient id="ptw-scan" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#0d9488" stopOpacity="0" />
-          <stop offset="50%" stopColor="#0d9488" stopOpacity="0.13" />
-          <stop offset="100%" stopColor="#0d9488" stopOpacity="0" />
+          <stop offset="0%" stopColor="var(--pt-primary)" stopOpacity="0" />
+          <stop offset="50%" stopColor="var(--pt-primary)" stopOpacity="0.13" />
+          <stop offset="100%" stopColor="var(--pt-primary)" stopOpacity="0" />
         </linearGradient>
         <clipPath id="ptw-page-clip">
           <rect x="62" y="20" width="80" height="108" rx="9" />
@@ -106,7 +106,7 @@ function WelcomeArt() {
             dx="0"
             dy="3"
             stdDeviation="5"
-            floodColor="#0f766e"
+            floodColor="var(--pt-primary-deep)"
             floodOpacity="0.12"
           />
         </filter>
@@ -125,7 +125,7 @@ function WelcomeArt() {
           height="104"
           rx="9"
           fill="#ffffff"
-          stroke="#ccfbf1"
+          stroke="var(--pt-teal-border)"
         />
       </g>
       <g transform="rotate(6 100 75)">
@@ -135,8 +135,8 @@ function WelcomeArt() {
           width="84"
           height="106"
           rx="9"
-          fill="#f0fdfa"
-          stroke="#ccfbf1"
+          fill="var(--pt-teal-1)"
+          stroke="var(--pt-teal-border)"
         />
       </g>
       <g filter="url(#ptw-soft)">
@@ -147,20 +147,20 @@ function WelcomeArt() {
           height="108"
           rx="9"
           fill="#ffffff"
-          stroke="#99f6e4"
+          stroke="var(--pt-teal-2)"
           strokeWidth="1.2"
         />
-        <circle cx="78" cy="34" r="3" fill="#0d9488" opacity="0.9" />
+        <circle cx="78" cy="34" r="3" fill="var(--pt-primary)" opacity="0.9" />
         <rect x="85" y="31" width="34" height="6" rx="3" fill="url(#ptw-title)" />
-        <rect x="74" y="46" width="56" height="4" rx="2" fill="#d5efe9" />
-        <rect x="74" y="54" width="48" height="4" rx="2" fill="#d5efe9" />
-        <rect x="74" y="62" width="53" height="4" rx="2" fill="#d5efe9" />
-        <rect x="74" y="72" width="56" height="16" rx="4" fill="#f0fdfa" />
+        <rect x="74" y="46" width="56" height="4" rx="2" fill="var(--pt-art-line)" />
+        <rect x="74" y="54" width="48" height="4" rx="2" fill="var(--pt-art-line)" />
+        <rect x="74" y="62" width="53" height="4" rx="2" fill="var(--pt-art-line)" />
+        <rect x="74" y="72" width="56" height="16" rx="4" fill="var(--pt-teal-1)" />
         <rect x="74" y="72" width="3" height="16" rx="1.5" fill="url(#ptw-title)" />
-        <rect x="81" y="77" width="42" height="3" rx="1.5" fill="#5eead4" />
-        <rect x="81" y="83" width="34" height="3" rx="1.5" fill="#99f6e4" />
-        <rect x="74" y="96" width="56" height="4" rx="2" fill="#d5efe9" />
-        <rect x="74" y="104" width="44" height="4" rx="2" fill="#d5efe9" />
+        <rect x="81" y="77" width="42" height="3" rx="1.5" fill="var(--pt-teal-3)" />
+        <rect x="81" y="83" width="34" height="3" rx="1.5" fill="var(--pt-teal-2)" />
+        <rect x="74" y="96" width="56" height="4" rx="2" fill="var(--pt-art-line)" />
+        <rect x="74" y="104" width="44" height="4" rx="2" fill="var(--pt-art-line)" />
         {/* AI 阅读扫描光带 */}
         <g clipPath="url(#ptw-page-clip)">
           <rect
@@ -197,7 +197,7 @@ function WelcomeArt() {
         <path
           className="chat-welcome-spark"
           d="M0 -7C0.8 -2.5 2.5 -0.8 7 0C2.5 0.8 0.8 2.5 0 7C-0.8 2.5 -2.5 0.8 -7 0C-2.5 -0.8 -0.8 -2.5 0 -7Z"
-          fill="#059669"
+          fill="var(--pt-emerald)"
         />
       </g>
       <g transform="translate(170 44) scale(0.8)">
@@ -213,7 +213,7 @@ function WelcomeArt() {
           className="chat-welcome-spark"
           style={{ animationDelay: '1.3s' }}
           d="M0 -7C0.8 -2.5 2.5 -0.8 7 0C2.5 0.8 0.8 2.5 0 7C-0.8 2.5 -2.5 0.8 -7 0C-2.5 -0.8 -0.8 -2.5 0 -7Z"
-          fill="#13c2c2"
+          fill="var(--pt-cyan)"
         />
       </g>
       <g transform="translate(28 96) scale(0.55)">
@@ -221,11 +221,11 @@ function WelcomeArt() {
           className="chat-welcome-spark"
           style={{ animationDelay: '1.9s' }}
           d="M0 -7C0.8 -2.5 2.5 -0.8 7 0C2.5 0.8 0.8 2.5 0 7C-0.8 2.5 -2.5 0.8 -7 0C-2.5 -0.8 -0.8 -2.5 0 -7Z"
-          fill="#0d9488"
+          fill="var(--pt-primary)"
         />
       </g>
-      <circle cx="160" cy="24" r="2" fill="#5eead4" />
-      <circle cx="44" cy="118" r="2" fill="#6ee7b7" />
+      <circle cx="160" cy="24" r="2" fill="var(--pt-teal-3)" />
+      <circle cx="44" cy="118" r="2" fill="var(--pt-art-dot)" />
     </svg>
   );
 }
@@ -283,7 +283,8 @@ export function ChatEmptyState({
         ))}
       </div>
       <p className="chat-welcome-tip">
-        试试 <AimOutlined /> 选取元素或 <ScissorOutlined /> 框选截图，让回答更聚焦
+        试试 <AimOutlined /> 选取元素、
+        <ScissorOutlined /> 框选截图，或右键唤出功能轮盘
       </p>
     </div>
   );

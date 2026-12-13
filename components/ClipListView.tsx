@@ -77,6 +77,9 @@ export function ClipListView({ active, onChat, onResearch, onCollect }: Props) {
   const [detail, setDetail] = useState<WebClip>();
   /** 阅读抽屉;关闭后保留 clip,供退出动画期间继续展示内容 */
   const [reader, setReader] = useState<{ clip: WebClip; open: boolean }>();
+  if (!active && reader?.open) {
+    setReader({ ...reader, open: false });
+  }
   const [editNote, setEditNote] = useState('');
   const [editTags, setEditTags] = useState<string[]>([]);
   const [error, setError] = useState<string>();

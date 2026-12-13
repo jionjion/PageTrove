@@ -15,6 +15,7 @@ import {
 } from 'antd';
 import {
   ApiOutlined,
+  BgColorsOutlined,
   CloudDownloadOutlined,
   CloudUploadOutlined,
   DatabaseOutlined,
@@ -27,13 +28,14 @@ import {
   DEFAULT_SETTINGS,
   type ExtensionSettings,
   type ModelCapabilities,
+  type ThemeColorId,
   getModelCapabilities,
   mergeModelCapabilityHints,
   modelCapabilityKey,
   PROVIDERS,
 } from '@/types/settings';
 import type { ModelListEntry } from '@/services/ai/openai-compatible-provider';
-import { getSettings } from '@/services/settings-store';
+import { getSettings, saveSettings } from '@/services/settings-store';
 import { getClipsByIds, queryClips } from '@/services/clip-store';
 import { downloadClipsArchive } from '@/services/obsidian-export';
 import {
@@ -45,13 +47,14 @@ import {
 } from '@/services/backup';
 import { toErrorMessage } from '@/utils/errors';
 import { formatTime } from '@/utils/format';
+import { BrandMark } from '@/components/BrandMark';
 import { McpSettings } from '@/components/McpSettings';
 import { DataStatsPanel } from '@/components/DataStatsPanel';
 import { ShortcutSettings } from '@/components/ShortcutSettings';
+import { ThemeColorSettings } from '@/components/ThemeColorSettings';
+import { notifyLocalThemeChange } from '@/components/ThemeRoot';
 import { useSettingsAutosave } from '@/hooks/useSettingsAutosave';
 import { useProviderModels } from '@/hooks/useProviderModels';
-
-import iconUrl from '/icon/48.png';
 
 const Label = ({
   children,
@@ -284,11 +287,28 @@ export default function App() {
 
   const menuItems = [
     { key: 'profile', icon: <UserOutlined />, label: '个人中心' },
+    { key: 'appearance', icon: <BgColorsOutlined />, label: '外观主题' },
     { key: 'model', icon: <RobotOutlined />, label: '模型配置' },
     { key: 'shortcuts', icon: <KeyOutlined />, label: '快捷键' },
     { key: 'mcp', icon: <ApiOutlined />, label: 'MCP 工具' },
     { key: 'data', icon: <DatabaseOutlined />, label: '数据管理' },
   ];
+
+  const handleThemeColorChange = (themeColor: ThemeColorId) => {
+    notifyLocalThemeChange(themeColor);
+    update({ themeColor });
+    // 离散色卡切换立即落盘并广播给侧边栏，避免用户在 500ms 防抖期内关页丢失
+    void saveSettings({ themeColor }).catch(() => {});
+  };
+
+  const appearanceSection = (
+    <>
+      <Typography.Title level={5} className="options-section-title">
+        外观主题
+      </Typography.Title>
+      <ThemeColorSettings value={settings.themeColor} onChange={handleThemeColorChange} />
+    </>
+  );
 
   const profileSection = (
     <>
@@ -633,6 +653,7 @@ export default function App() {
 
   const sections: Record<string, React.ReactNode> = {
     profile: profileSection,
+    appearance: appearanceSection,
     model: modelSection,
     shortcuts: shortcutsSection,
     mcp: mcpSection,
@@ -643,7 +664,7 @@ export default function App() {
   return (
     <div className="options-page">
       <header className="options-header">
-        <img src={iconUrl} alt="拾页" className="options-header-logo" />
+        <BrandMark size={28} />
         <Typography.Title level={4} style={{ margin: 0 }}>
           拾页 设置
         </Typography.Title>

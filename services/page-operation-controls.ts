@@ -2,7 +2,7 @@ import type {
   ElementHandle,
   Page,
 } from 'puppeteer-core/lib/puppeteer/puppeteer-core-browser.js';
-import { brandTheme } from '@/theme/brand';
+import { getThemePalette, readCachedThemeColor } from '@/theme/brand';
 import { AppError, PageTargetChangedBeforeAction } from '@/utils/errors';
 
 /** 这些函数由 Puppeteer 在目标元素上执行，保持自包含以支持扩展生产构建。 */
@@ -306,7 +306,7 @@ export async function indicate(handle: ElementHandle<Element>, signal: AbortSign
       ],
       { duration: 520 },
     );
-  }, brandTheme.token?.colorPrimary ?? 'currentColor');
+  }, getThemePalette(readCachedThemeColor()).primary);
   await delay(230, signal);
   return state;
 }

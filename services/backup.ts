@@ -9,6 +9,7 @@ import type {
   CitationRef,
 } from '@/types/chat';
 import {
+  isThemeColorId,
   PROVIDERS,
   type ExtensionSettings,
   type McpServerSettings,
@@ -771,6 +772,9 @@ function buildSettingsRestorePlan(
   }
   if (typeof raw.mcpVerboseLog === 'boolean') {
     patch.mcpVerboseLog = raw.mcpVerboseLog;
+  }
+  if (isThemeColorId(raw.themeColor)) {
+    patch.themeColor = raw.themeColor;
   }
 
   const endpointWillChange =

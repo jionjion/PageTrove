@@ -1,4 +1,6 @@
 import { browser } from 'wxt/browser';
+import { getSettings } from '@/services/settings-store';
+import { getThemePalette } from '@/theme/brand';
 
 /**
  * 快捷键收录的页面内反馈:Shadow DOM 品牌提示条。
@@ -16,11 +18,17 @@ export interface SaveToastPayload {
   sub?: string;
 }
 
+interface ToastThemeStyle {
+  gradient: string;
+  border: string;
+  shadowRgb: string;
+}
+
 /**
  * 注入页面执行的渲染函数。必须完全自包含:
  * executeScript 会序列化函数体,不能引用模块作用域的任何常量。
  */
-function renderSaveToast(payload: SaveToastPayload): void {
+function renderSaveToast(payload: SaveToastPayload, theme: ToastThemeStyle): void {
   const HOST_ID = 'pagetrove-save-toast';
   const doc = document;
   const root = doc.body ?? doc.documentElement;
@@ -50,8 +58,8 @@ function renderSaveToast(payload: SaveToastPayload): void {
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const gradients: Record<string, string> = {
-    saving: 'linear-gradient(135deg,#0e7490,#0f766e 55%,#047857)',
-    success: 'linear-gradient(135deg,#0e7490,#0f766e 55%,#047857)',
+    saving: theme.gradient,
+    success: theme.gradient,
     duplicate: 'linear-gradient(135deg,#faad14,#fa8c16)',
     error: 'linear-gradient(135deg,#ff7875,#ff4d4f)',
   };
@@ -89,7 +97,7 @@ function renderSaveToast(payload: SaveToastPayload): void {
 
   shadow.innerHTML = `
     <style>${anim}</style>
-    <div class="pt-card" style="display:flex;align-items:center;gap:10px;min-width:200px;max-width:340px;padding:10px 14px 10px 10px;background:#fff;border:1px solid #ccfbf1;border-radius:12px;box-shadow:0 8px 24px rgba(15,118,110,.16),0 2px 6px rgba(15,118,110,.08);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;">
+    <div class="pt-card" style="display:flex;align-items:center;gap:10px;min-width:200px;max-width:340px;padding:10px 14px 10px 10px;background:#fff;border:1px solid ${theme.border};border-radius:12px;box-shadow:0 8px 24px rgba(${theme.shadowRgb},.16),0 2px 6px rgba(${theme.shadowRgb},.08);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;">
       <div class="pt-chip ${payload.state === 'saving' ? 'pt-saving' : ''}" style="flex:none;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:${gradients[payload.state] ?? gradients.success};">
         <svg width="19" height="19" viewBox="0 0 20 20" aria-hidden="true">${icons[payload.state] ?? icons.success}</svg>
       </div>
@@ -131,16 +139,20 @@ const BADGE_TEXT: Record<SaveToastState, string> = {
   error: '!',
 };
 
-const BADGE_COLOR: Record<SaveToastState, string> = {
-  saving: '#0d9488',
-  success: '#0f766e',
-  duplicate: '#fa8c16',
-  error: '#ff4d4f',
-};
-
-async function flashBadge(tabId: number, state: SaveToastState): Promise<void> {
+async function flashBadge(
+  tabId: number,
+  state: SaveToastState,
+  primary: string,
+  primaryDeep: string,
+): Promise<void> {
+  const badgeColors: Record<SaveToastState, string> = {
+    saving: primary,
+    success: primaryDeep,
+    duplicate: '#fa8c16',
+    error: '#ff4d4f',
+  };
   try {
-    await browser.action.setBadgeBackgroundColor({ color: BADGE_COLOR[state], tabId });
+    await browser.action.setBadgeBackgroundColor({ color: badgeColors[state], tabId });
     await browser.action.setBadgeText({ text: BADGE_TEXT[state], tabId });
     setTimeout(() => {
       void browser.action.setBadgeText({ text: '', tabId }).catch(() => {});
@@ -155,13 +167,22 @@ export async function showSaveToast(
   tabId: number,
   payload: SaveToastPayload,
 ): Promise<void> {
+  const settings = await getSettings().catch(() => undefined);
+  const palette = getThemePalette(settings?.themeColor);
   try {
     await browser.scripting.executeScript({
       target: { tabId },
       func: renderSaveToast,
-      args: [payload],
+      args: [
+        payload,
+        {
+          gradient: palette.gradient,
+          border: palette.tintBorder,
+          shadowRgb: palette.shadowRgb,
+        },
+      ],
     });
   } catch {
-    await flashBadge(tabId, payload.state);
+    await flashBadge(tabId, payload.state, palette.primary, palette.primaryDeep);
   }
 }

@@ -15,7 +15,13 @@ const WEEKS = 26;
 const WIDTH = LEFT_PAD + WEEKS * STEP + 8;
 const HEIGHT = TOP_PAD + 7 * STEP - GAP;
 
-const LEVEL_COLORS = ['#ebedf0', '#ccfbf1', '#5eead4', '#2dd4bf', '#0d9488'];
+const LEVEL_COLORS = [
+  '#ebedf0',
+  'var(--pt-teal-border)',
+  'var(--pt-teal-3)',
+  'var(--pt-primary-soft)',
+  'var(--pt-primary)',
+];
 
 const WEEKDAY_LABELS: { row: number; label: string }[] = [
   { row: 0, label: '一' },
